@@ -451,8 +451,8 @@ function GoalDetailSheet({
 }
 
 /* ── Goals screen ───────────────────────────────────────────────────── */
-export function GoalsScreen() {
-  const [goals, setGoals] = useState<GoalItem[]>(MOCK_GOALS);
+export function GoalsScreen({ sampleData = false }: { sampleData?: boolean }) {
+  const [goals, setGoals] = useState<GoalItem[]>(() => (sampleData ? MOCK_GOALS : []));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [formMode, setFormMode] = useState<null | { kind: "create" } | { kind: "edit"; goal: GoalItem }>(null);
 

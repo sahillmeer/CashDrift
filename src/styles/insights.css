@@ -124,3 +124,4 @@
 .obs-body small { color: var(--ink-muted); font-size: 0.85rem; line-height: 1.45; }
 .insights-footnote { display: flex; align-items: center; gap: 6px; margin: 4px 2px 0; font-size: 0.75rem; color: var(--ink-muted); font-weight: 600; }
 .insights-footnote svg { color: var(--accent-amber); flex: none; }
+.insights-empty-title { margin: 0; font-size: 1.15rem; }

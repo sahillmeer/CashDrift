@@ -81,6 +81,9 @@ export function applyPresetPatch(current: Preferences, patch: Partial<Preference
     financial: { ...current.financial },
     privacy: { ...current.privacy },
     customPresets: current.customPresets,
+    // Sample-data/onboarding state is not appearance: presets must not touch it.
+    sampleData: current.sampleData,
+    onboardingDone: current.onboardingDone,
     presetId,
   };
   // Nested objects merge over evolution defaults rather than replacing blindly.

@@ -222,9 +222,13 @@ function TxDetailSheet({
 }
 
 /* ── Activity screen ────────────────────────────────────────────────── */
-export function ActivityScreen() {
+export function ActivityScreen({ sampleData = false }: { sampleData?: boolean }) {
   const { theme, prefs } = useTheme();
-  const [items, setItems] = useState<ActivityTransaction[]>(ACTIVITY_TRANSACTIONS);
+  // Sample fixtures only seed the list when sample mode is on; personal
+  // (in-memory) records created from empty stay separate from fixtures.
+  const [items, setItems] = useState<ActivityTransaction[]>(() =>
+    sampleData ? ACTIVITY_TRANSACTIONS : [],
+  );
   const [period, setPeriod] = useState<Period>("month");
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");

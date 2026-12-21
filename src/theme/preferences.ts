@@ -84,6 +84,10 @@ export interface Preferences {
   privacy: PrivacyPrefs;
   customPresets: NamedPreset[];
   presetId: string | null;
+  /** Demo datasets shown instead of an empty workspace. OFF by default. */
+  sampleData: boolean;
+  /** First-launch choice (Start fresh / Explore sample) has been made. */
+  onboardingDone: boolean;
 }
 
 /** Patch type for updatePrefs: nested groups may be partial — the provider merges them. */
@@ -109,7 +113,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   surfaceStyle: "tonal",
   fontStack: "system",
   dashboard: { order: [...SECTION_ORDER], hidden: [] },
-  profile: { name: "Sahil", occupation: "", lifestyle: "", bio: "", lifeStage: "", avatarTone: "" },
+  profile: { name: "", occupation: "", lifestyle: "", bio: "", lifeStage: "", avatarTone: "" },
   financial: {
     priorities: [],
     monthlyIncome: null,
@@ -123,6 +127,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   privacy: { analytics: false, crashReports: false },
   customPresets: [],
   presetId: "balanced",
+  sampleData: false,
+  onboardingDone: false,
 };
 
 function asString(value: unknown, fallback: string): string {
@@ -213,7 +219,7 @@ export function validatePreferences(raw: unknown): Preferences {
   if (typeof data.profile === "object" && data.profile !== null) {
     const profile = data.profile as Record<string, unknown>;
     prefs.profile = {
-      name: asString(profile.name, prefs.profile.name) || "Sahil",
+      name: asString(profile.name, prefs.profile.name),
       occupation: asString(profile.occupation, ""),
       lifestyle: asString(profile.lifestyle, ""),
       bio: typeof profile.bio === "string" ? profile.bio.slice(0, 160) : "",
@@ -257,6 +263,8 @@ export function validatePreferences(raw: unknown): Preferences {
 
   prefs.customPresets = validateNamedPresets(data.customPresets);
   prefs.presetId = typeof data.presetId === "string" ? data.presetId.slice(0, 60) : null;
+  prefs.sampleData = data.sampleData === true;
+  prefs.onboardingDone = data.onboardingDone === true;
 
   return prefs;
 }

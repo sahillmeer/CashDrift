@@ -147,14 +147,15 @@ export function InsightsScreen() {
   const [catIdx, setCatIdx] = useState<number | null>(null);
 
   const data = useMemo(() => {
+    const source = prefs.sampleData ? INSIGHT_TRANSACTIONS : [];
     const window = periodWindow(period);
-    const currentTx = inWindow(INSIGHT_TRANSACTIONS, window.start, window.end);
-    const prevTx = window.prevStart ? inWindow(INSIGHT_TRANSACTIONS, window.prevStart, window.prevEnd) : [];
+    const currentTx = inWindow(source, window.start, window.end);
+    const prevTx = window.prevStart ? inWindow(source, window.prevStart, window.prevEnd) : [];
     const current = summarize(currentTx);
     const previous = window.prevStart ? summarize(prevTx) : null;
     const breakdown = categoryBreakdown(currentTx);
     const patterns = patternStats(currentTx, window);
-    const buckets = trendBuckets(INSIGHT_TRANSACTIONS, period, window);
+    const buckets = trendBuckets(source, period, window);
     const observations = buildObservations({
       period,
       current,
@@ -164,7 +165,7 @@ export function InsightsScreen() {
       categoryLabel: (k) => CATEGORY_LABELS[k],
     });
     return { window, current, previous, breakdown, patterns, buckets, observations };
-  }, [period]);
+  }, [period, prefs.sampleData]);
 
   const selBucket = data.buckets.length
     ? (bucketIdx !== null && bucketIdx < data.buckets.length ? bucketIdx : data.buckets.length - 1)
@@ -233,9 +234,26 @@ export function InsightsScreen() {
       </section>
       <p className="insights-period-note rise" style={{ animationDelay: "110ms" }}>
         {periodLabel}
-        {data.previous ? " · vs the previous equivalent period" : " · prototype data covers Jul–Dec 2026, so no prior-year comparison exists yet"}
+        {data.previous
+          ? " · vs the previous equivalent period"
+          : prefs.sampleData
+            ? " · prototype data covers Jul–Dec 2026, so no prior-year comparison exists yet"
+            : " · comparisons appear once you have data in this period"}
       </p>
 
+      {data.current.count === 0 ? (
+        <section className="panel insight-panel rise" style={{ animationDelay: "140ms" }} aria-label="No data yet">
+          <div className="home-empty">
+            <span className="home-empty-ring" aria-hidden="true" />
+            <h2 className="insights-empty-title">Nothing to chart yet</h2>
+            <p>
+              Your workspace is empty. Charts, patterns and observations will appear
+              here as soon as you start adding transactions.
+            </p>
+          </div>
+        </section>
+      ) : (
+        <>
       {/* ── Trend ──────────────────────────────────── */}
       <section className="panel insight-panel rise" style={{ animationDelay: "140ms" }} aria-label="Spending trend">
         <div className="section-head">
@@ -370,6 +388,8 @@ export function InsightsScreen() {
           </div>
         </div>
       </section>
+        </>
+      )}
 
       {/* ── Observations ───────────────────────────── */}
       <section className="rise" style={{ animationDelay: "350ms" }} aria-label="Financial observations">

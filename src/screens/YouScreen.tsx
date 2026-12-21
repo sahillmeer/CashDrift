@@ -12,6 +12,7 @@ import {
   Sparkles,
   Trophy,
   Upload,
+  User,
   WandSparkles,
 } from "lucide-react";
 import { INSIGHT_DATA_START, INSIGHT_TRANSACTIONS, summarize } from "../data/insightsData";
@@ -108,7 +109,7 @@ function initialsOf(name: string): string {
       .split(/\s+/)
       .slice(0, 2)
       .map((w) => w[0]?.toUpperCase() ?? "")
-      .join("") || "SM"
+      .join("")
   );
 }
 
@@ -295,7 +296,7 @@ function ProfileEditSheet({ onClose }: { onClose: () => void }) {
     const payday = parseInt(paydayStr.replace(/[^0-9]/g, ""), 10);
     updatePrefs({
       profile: {
-        name: name.trim() || "Sahil",
+        name: name.trim(),
         occupation: occupation.trim(),
         lifestyle: lifestyle.trim(),
         bio: bio.trim().slice(0, 160),
@@ -364,7 +365,7 @@ function ProfileEditSheet({ onClose }: { onClose: () => void }) {
                       : { background: "var(--hero-grad)" }
                   }
                 >
-                  {tone.key === "" ? "Aa" : initialsOf(name || "Sahil")}
+                  {tone.key === "" ? "Aa" : initialsOf(name) || "?"}
                 </button>
               );
             })}
@@ -567,17 +568,22 @@ function PrivacySheet({ onClose }: { onClose: () => void }) {
 
 /* ── You screen ─────────────────────────────────────────────────────── */
 export function YouScreen({ onOpenStudio }: { onOpenStudio: () => void }) {
-  const { prefs, theme } = useTheme();
+  const { prefs, theme, updatePrefs } = useTheme();
   const [sheet, setSheet] = useState<null | "profile" | "backup" | "privacy">(null);
 
-  const journey = useMemo(buildJourney, []);
-  const yearSummary = useMemo(() => summarize(INSIGHT_TRANSACTIONS), []);
-  const completedCount = MOCK_GOALS.filter(goalCompleted).length;
+  const sample = prefs.sampleData;
+  const journey = useMemo(() => (sample ? buildJourney() : []), [sample]);
+  const yearSummary = useMemo(
+    () => summarize(sample ? INSIGHT_TRANSACTIONS : []),
+    [sample],
+  );
+  const completedCount = sample ? MOCK_GOALS.filter(goalCompleted).length : 0;
 
   const start = new Date(`${INSIGHT_DATA_START}T00:00:00Z`);
   const today = new Date(`${MOCK_TODAY_ISO}T00:00:00Z`);
-  const monthsTracked =
-    (today.getUTCFullYear() - start.getUTCFullYear()) * 12 + (today.getUTCMonth() - start.getUTCMonth()) + 1;
+  const monthsTracked = sample
+    ? (today.getUTCFullYear() - start.getUTCFullYear()) * 12 + (today.getUTCMonth() - start.getUTCMonth()) + 1
+    : 0;
 
   const profile = prefs.profile;
   const financial = prefs.financial;
@@ -603,13 +609,13 @@ export function YouScreen({ onOpenStudio }: { onOpenStudio: () => void }) {
             aria-hidden="true"
             style={avatarColor ? { background: avatarColor, color: bestForeground([avatarColor]) } : undefined}
           >
-            {initialsOf(profile.name)}
+            {initialsOf(profile.name) || <User size={28} />}
           </div>
           <button type="button" className="you-edit-btn" onClick={() => setSheet("profile")}>
             <Pencil size={15} /> Edit profile
           </button>
         </div>
-        <h1>{profile.name || "Sahil"}</h1>
+        <h1>{profile.name.trim() || "Your profile"}</h1>
         <p className="you-hero-sub">
           {roleLine || "Your personal financial space — make it yours."}
         </p>
@@ -674,6 +680,25 @@ export function YouScreen({ onOpenStudio }: { onOpenStudio: () => void }) {
         </dl>
       </section>
 
+      {/* ── Sample data switch ─────────────────────── */}
+      <section className="panel you-panel rise" style={{ animationDelay: "160ms" }} aria-label="Sample data">
+        <div className="privacy-row" style={{ borderBottom: 0, paddingTop: 0 }}>
+          <span className="privacy-main">
+            <strong>Sample data</strong>
+            <small>
+              {sample
+                ? "Demo figures are loaded across Home, Activity, Goals and Insights. Turning this off clears them instantly — your profile and preferences are never touched."
+                : "Off — your workspace starts empty. Turn on to explore with clearly-labelled demo figures."}
+            </small>
+          </span>
+          <Switch
+            label="Sample data"
+            checked={sample}
+            onChange={(v) => updatePrefs({ sampleData: v })}
+          />
+        </div>
+      </section>
+
       {/* ── Ranked priorities ──────────────────────── */}
       <section className="panel you-panel rise" style={{ animationDelay: "180ms" }} aria-label="Financial priorities">
         <div className="section-head">
@@ -702,8 +727,15 @@ export function YouScreen({ onOpenStudio }: { onOpenStudio: () => void }) {
       <section className="rise" style={{ animationDelay: "240ms" }} aria-label="Financial journey">
         <div className="section-head">
           <h2>Your journey</h2>
-          <span className="section-link">since {fmtDate(INSIGHT_DATA_START).split(" ").slice(1).join(" ")}</span>
+          {sample && (
+            <span className="section-link">since {fmtDate(INSIGHT_DATA_START).split(" ").slice(1).join(" ")}</span>
+          )}
         </div>
+        {journey.length === 0 ? (
+          <p className="you-empty-note">
+            Your journey begins with your first transaction — milestones will appear here as they happen.
+          </p>
+        ) : (
         <ol className="journey-timeline">
           {journey.map((item, i) => {
             const Icon = item.icon;
@@ -720,6 +752,7 @@ export function YouScreen({ onOpenStudio }: { onOpenStudio: () => void }) {
             );
           })}
         </ol>
+        )}
       </section>
 
       {/* ── Quick access ───────────────────────────── */}

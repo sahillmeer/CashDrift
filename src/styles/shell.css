@@ -1,14 +1,36 @@
 /* ── App shell: aurora background, screen rhythm, bottom navigation ── */
 .app-shell {
   position: relative;
+  display: flex;
+  flex-direction: column;
   max-width: 520px;
   margin: 0 auto;
-  min-height: 100svh;
-  overflow-x: hidden;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  /* Reserve the fixed bottom-nav dock (+ Android system inset) so the
+     scrollable content area always ends fully above the navigation. */
+  padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
 }
+.app-shell.has-studio { padding-bottom: 0; }
 
-/* Keep-alive tab panels (inactive destinations stay mounted, hidden) */
+/* Keep-alive tab panels: each destination is its own scroll container,
+   so content can always scroll completely clear of the fixed dock. */
+.tab-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .tab-panel[hidden] { display: none; }
+
+/* Studio is a direct child of the shell: it scrolls over the full height. */
+.app-shell > .screen {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 
 /* Aurora background */
 .aurora { position: fixed; inset: 0; max-width: 520px; margin: 0 auto; overflow: hidden; pointer-events: none; z-index: 0; }
@@ -27,7 +49,9 @@
 .screen {
   position: relative;
   z-index: 1;
-  padding: 20px 18px calc(var(--nav-h) + env(safe-area-inset-bottom) + 28px);
+  /* Bottom padding only needs breathing room now: the scroll container
+     itself ends above the dock (see .app-shell padding-bottom). */
+  padding: 20px 18px 28px;
   display: flex;
   flex-direction: column;
   gap: var(--screen-gap);
