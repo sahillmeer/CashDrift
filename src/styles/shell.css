@@ -1,0 +1,74 @@
+/* ── App shell: aurora background, screen rhythm, bottom navigation ── */
+.app-shell {
+  position: relative;
+  max-width: 520px;
+  margin: 0 auto;
+  min-height: 100svh;
+  overflow-x: hidden;
+}
+
+/* Keep-alive tab panels (inactive destinations stay mounted, hidden) */
+.tab-panel[hidden] { display: none; }
+
+/* Aurora background */
+.aurora { position: fixed; inset: 0; max-width: 520px; margin: 0 auto; overflow: hidden; pointer-events: none; z-index: 0; }
+.blob { position: absolute; border-radius: 50%; filter: blur(2px); opacity: 0.55; animation: drift 16s ease-in-out infinite alternate; }
+.blob-1 { width: 340px; height: 340px; top: -110px; right: -90px; background: radial-gradient(circle at 35% 35%, var(--blob1-a), var(--blob1-b) 78%); }
+.blob-2 { width: 280px; height: 280px; top: 34%; left: -130px; background: radial-gradient(circle at 40% 40%, var(--blob2-a), var(--blob2-b) 80%); opacity: 0.35; animation-duration: 20s; }
+.blob-3 { width: 300px; height: 300px; bottom: 6%; right: -140px; background: radial-gradient(circle at 40% 40%, var(--blob3-a), var(--blob3-b) 80%); opacity: 0.32; animation-duration: 24s; }
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-26px, 34px, 0) scale(1.12); }
+}
+:root[data-bgstyle="calm"] .blob { opacity: 0.16; }
+:root[data-bgstyle="off"] .aurora { display: none; }
+
+/* Screen rhythm + entrance */
+.screen {
+  position: relative;
+  z-index: 1;
+  padding: 20px 18px calc(var(--nav-h) + env(safe-area-inset-bottom) + 28px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--screen-gap);
+}
+.rise { animation: rise 0.55s var(--ease) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* Placeholder destinations (replaced screen-by-screen in Phase 1B.2) */
+.placeholder-hero {
+  margin-top: 8px; padding: 30px 24px 26px; color: #fff;
+  border-radius: 36px 36px 36px 12px;
+  background: linear-gradient(135deg, var(--ph-accent, var(--primary)), var(--primary) 130%);
+  box-shadow: 0 16px 34px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.placeholder-icon { display: inline-grid; place-items: center; width: 62px; height: 62px; border-radius: 20px 26px 20px 26px; background: rgba(255, 255, 255, 0.2); margin-bottom: 14px; }
+.placeholder-hero h1 { margin: 0 0 6px; font-size: 1.8rem; }
+.placeholder-hero p { margin: 0; opacity: 0.88; font-size: 0.95rem; }
+.placeholder-note { color: var(--ink-muted); font-size: 0.9rem; text-align: center; padding: 0 22px; }
+
+/* Integrated bottom navigation (flush, no floating dock) */
+.bottom-nav {
+  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: min(520px, 100%);
+  height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  display: flex; align-items: stretch;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--surface-high);
+  z-index: 10;
+}
+.nav-item {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: var(--ink-muted); transition: color 0.2s var(--ease);
+}
+.nav-indicator {
+  display: grid; place-items: center;
+  padding: 5px 16px; border-radius: 999px;
+  transition: background 0.3s var(--ease), color 0.3s var(--ease), transform 0.3s var(--ease);
+}
+.nav-item.is-active { color: var(--on-primary-container); }
+.nav-item.is-active .nav-indicator { background: var(--primary-container); color: var(--on-primary-container); }
+.nav-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.01em; }
+.nav-item.is-active .nav-label { color: var(--ink); }

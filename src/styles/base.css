@@ -1,0 +1,42 @@
+/* ── Base ───────────────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-font="editorial"] h1,
+:root[data-font="editorial"] .hero-amount { font-family: var(--font-display); }
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:active { transform: scale(0.97); }
+
+/* Motion accessibility: OS preference always wins; app preference can
+   reduce further. Near-instant durations still land on animation
+   end states (fill: forwards), so charts/rings end fully drawn. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+  .blob { animation: none !important; }
+  button:active { transform: none; }
+}
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after,
+:root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+}
+:root[data-motion="reduced"] .blob,
+:root[data-motion="off"] .blob { animation: none !important; }
+:root[data-motion="reduced"] button:active,
+:root[data-motion="off"] button:active { transform: none; }

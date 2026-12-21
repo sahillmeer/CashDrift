@@ -1,0 +1,85 @@
+/* ── CashDrift design tokens ──────────────────────────────────────────
+   Fallback values below are the Lagoon light theme, identical to the
+   Phase 1B prototype. At runtime ThemeProvider overwrites these vars
+   from src/theme/themes.ts (single source of truth). */
+
+:root {
+  --bg: #e9e4f6;
+  --surface: #f4f1fc;
+  --surface-low: #e4def4;
+  --surface-container: #d9d0f0;
+  --surface-high: #cfc3e9;
+  --ink: #211d33;
+  --ink-muted: #5c5675;
+  --outline: #8b85a6;
+  --primary: #5a54d1;
+  --on-primary: #ffffff;
+  --primary-container: #c7c3ff;
+  --on-primary-container: #1b1660;
+  --accent-teal: #0e7c86;
+  --accent-amber: #b85c1e;
+  --accent-green: #2e9e63;
+  --accent-coral: #e4572e;
+  --accent-blue: #2e7cd6;
+  --accent-rose: #d6567c;
+  --accent-violet: #7c5cd6;
+  --accent-violet-light: #b18cff;
+  --hero-in: #c9ffe4;
+  --hero-out: #ffe3d3;
+  --hero-grad: linear-gradient(135deg, #5a54d1 0%, #0e7c86 58%, #2e9e63 115%);
+  --hero-blob-b: rgba(255, 217, 176, 0.22);
+  --on-hero: #ffffff;
+  --blob1-a: #a5f3e8;
+  --blob1-b: #5a54d1;
+  --blob2-a: #ffd9b0;
+  --blob2-b: #e4572e;
+  --blob3-a: #ffc7dd;
+  --blob3-b: #d6567c;
+  --cat-food: #e89b1c;
+  --cat-shopping: #d6567c;
+  --cat-transport: #2e7cd6;
+  --cat-home: #7c5cd6;
+  --cat-leisure: #159a8c;
+  --cat-income: #2e9e63;
+
+  --radius-xl: 28px;
+  --radius-l: 20px;
+  --radius-m: 16px;
+  --radius-hero: 40px 40px 40px 14px;
+  --radius-avatar: 16px 22px 16px 22px;
+  --nav-h: 64px;
+  --screen-gap: 20px;
+  --panel-pad: 16px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
+  color: var(--ink);
+}
+
+/* Density scales spacing tokens globally */
+:root[data-density="compact"] { --screen-gap: 12px; --panel-pad: 12px; }
+:root[data-density="comfortable"] { --screen-gap: 20px; --panel-pad: 16px; }
+:root[data-density="spacious"] { --screen-gap: 28px; --panel-pad: 22px; }
+
+/* Shape presets adjust expressive radii (pill = prototype defaults) */
+:root[data-shape="rounded"] {
+  --radius-hero: 24px;
+  --radius-avatar: 16px;
+  --radius-xl: 20px;
+}
+:root[data-shape="squircle"] {
+  --radius-hero: 52px 52px 52px 20px;
+  --radius-avatar: 20px;
+  --radius-xl: 32px;
+}
+
+/* Typography presets (system faces only — fully offline) */
+:root[data-font="rounded"] {
+  --font-sans: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+:root[data-font="editorial"] {
+  --font-display: Georgia, "Times New Roman", serif;
+}
