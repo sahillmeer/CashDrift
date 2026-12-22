@@ -84,6 +84,9 @@ export function applyPresetPatch(current: Preferences, patch: Partial<Preference
     // Sample-data/onboarding state is not appearance: presets must not touch it.
     sampleData: current.sampleData,
     onboardingDone: current.onboardingDone,
+    // Budgets (personal + sample) are financial configuration, not appearance.
+    monthlyBudgetPaise: current.monthlyBudgetPaise,
+    sampleMonthlyBudgetPaise: current.sampleMonthlyBudgetPaise,
     presetId,
   };
   // Nested objects merge over evolution defaults rather than replacing blindly.

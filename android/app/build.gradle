@@ -1,4 +1,6 @@
 apply plugin: 'com.android.application'
+// Required for the in-app BackupSaverPlugin (Kotlin) — see MainActivity.
+apply plugin: 'kotlin-android'
 
 android {
     namespace = "com.cashdrift.app"
@@ -22,6 +24,12 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+}
+
+// Pin the Kotlin toolchain to Java 21, matching compileOptions in
+// capacitor.build.gradle, so JVM targets cannot drift apart.
+kotlin {
+    jvmToolchain(21)
 }
 
 repositories {

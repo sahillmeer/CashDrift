@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Pencil, Plus, Trash2, Trophy } from "lucide-react";
 import {
+  GOAL_ICON_IDS,
   GOAL_ICON_OPTIONS,
-  MOCK_GOALS,
-  MOCK_TODAY_ISO,
   formatINR,
   goalCompleted,
   goalPct,
   goalSaved,
-  makeContribution,
   type GoalItem,
   type GoalViz,
 } from "../data/mock";
+import { useGoals, type GoalDraft } from "../hooks/useFinancialData";
 import { textVariant, type CategoryKey } from "../theme/themes";
 import { useTheme } from "../theme/ThemeProvider";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -158,8 +157,8 @@ function GoalFormSheet({
   mode: "create" | "edit";
   initial?: GoalItem;
   onClose: () => void;
-  onCreate: (goal: GoalItem) => void;
-  onSave: (goal: GoalItem) => void;
+  onCreate: (draft: GoalDraft) => Promise<void>;
+  onSave: (id: string, draft: GoalDraft) => Promise<void>;
 }) {
   const { theme } = useTheme();
   const [name, setName] = useState(initial?.name ?? "");
@@ -174,20 +173,23 @@ function GoalFormSheet({
   const targetValue = parseInt(targetStr.replace(/[^0-9]/g, ""), 10);
   const valid = name.trim().length > 0 && Number.isFinite(targetValue) && targetValue > 0;
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!valid) return;
-    const goal: GoalItem = {
-      id: initial?.id ?? `g-${Date.now()}`,
-      contributions: initial?.contributions ?? [],
+    const draft: GoalDraft = {
       name: name.trim(),
       targetAmount: targetValue,
       targetDate: dateStr || undefined,
-      icon: GOAL_ICON_OPTIONS[iconIdx].icon,
+      iconId: GOAL_ICON_IDS[iconIdx],
       colorKey,
       viz,
     };
-    if (mode === "create") onCreate(goal);
-    else onSave(goal);
+    try {
+      if (mode === "create") await onCreate(draft);
+      else if (initial) await onSave(initial.id, draft);
+      onClose();
+    } catch {
+      // Stay in the form; the screen surfaces the persistence error.
+    }
   };
 
   return (
@@ -264,7 +266,7 @@ function GoalFormSheet({
           <button type="button" className="m3-btn m3-btn-tonal" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="m3-btn m3-btn-filled" disabled={!valid} onClick={handleSubmit}>
+          <button type="button" className="m3-btn m3-btn-filled" disabled={!valid} onClick={() => void handleSubmit()}>
             {mode === "create" ? "Create goal" : "Save changes"}
           </button>
         </div>
@@ -282,13 +284,17 @@ function GoalDetailSheet({
   onMarkComplete,
   onEdit,
   onDelete,
+  onUpdateContribution,
+  onDeleteContribution,
 }: {
   goal: GoalItem;
   onClose: () => void;
-  onContribute: (goalId: string, amount: number, note: string) => void;
-  onMarkComplete: (goalId: string) => void;
+  onContribute: (goalId: string, amount: number, note: string) => Promise<void>;
+  onMarkComplete: (goalId: string) => Promise<void>;
   onEdit: () => void;
-  onDelete: (goalId: string) => void;
+  onDelete: (goalId: string) => Promise<void>;
+  onUpdateContribution: (id: string, amount: number, note: string) => Promise<void>;
+  onDeleteContribution: (id: string) => Promise<void>;
 }) {
   const { theme, prefs } = useTheme();
   const color = theme.categories[goal.colorKey];
@@ -302,12 +308,18 @@ function GoalDetailSheet({
   const [amountStr, setAmountStr] = useState("");
   const [noteStr, setNoteStr] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [editingContribId, setEditingContribId] = useState<string | null>(null);
+  const [editAmountStr, setEditAmountStr] = useState("");
+  const [editNoteStr, setEditNoteStr] = useState("");
+  const [confirmingContribId, setConfirmingContribId] = useState<string | null>(null);
 
   useEffect(() => {
     setAdding(false);
     setAmountStr("");
     setNoteStr("");
     setConfirmingDelete(false);
+    setEditingContribId(null);
+    setConfirmingContribId(null);
   }, [goal.id]);
 
   const amountValue = parseInt(amountStr.replace(/[^0-9]/g, ""), 10);
@@ -362,15 +374,97 @@ function GoalDetailSheet({
         <p className="goal-empty-note">No contributions yet — the first step is the hardest and the most rewarding.</p>
       ) : (
         <ul className="contrib-list">
-          {history.map((c) => (
-            <li key={c.id} className="contrib-row">
-              <span className="contrib-main">
-                <strong>{c.note || "Contribution"}</strong>
-                <small>{fmtDate(c.dateISO)}</small>
-              </span>
-              <span className="contrib-amount" style={{ color: textVariant(color, theme.modes[prefs.mode].surface) }}>+{formatINR(c.amount)}</span>
-            </li>
-          ))}
+          {history.map((c) => {
+            const editValue = parseInt(editAmountStr.replace(/[^0-9]/g, ""), 10);
+            const editValid = Number.isFinite(editValue) && editValue > 0;
+            if (editingContribId === c.id) {
+              return (
+                <li key={c.id} className="contrib-edit-row">
+                  <label className="field contrib-edit-amount">
+                    <span>Amount (₹)</span>
+                    <input value={editAmountStr} onChange={(e) => setEditAmountStr(e.target.value)} inputMode="numeric" autoFocus />
+                  </label>
+                  <label className="field contrib-edit-note">
+                    <span>Note</span>
+                    <input value={editNoteStr} onChange={(e) => setEditNoteStr(e.target.value)} />
+                  </label>
+                  <span className="contrib-edit-actions">
+                    <button type="button" className="m3-btn m3-btn-tonal m3-btn-small" onClick={() => setEditingContribId(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="m3-btn m3-btn-filled m3-btn-small"
+                      disabled={!editValid}
+                      onClick={() => {
+                        void onUpdateContribution(c.id, editValue, editNoteStr.trim()).then(() => {
+                          setEditingContribId(null);
+                        });
+                      }}
+                    >
+                      Save
+                    </button>
+                  </span>
+                </li>
+              );
+            }
+            if (confirmingContribId === c.id) {
+              return (
+                <li key={c.id} className="contrib-row contrib-confirm-row">
+                  <span className="contrib-main">
+                    <strong>Delete this contribution?</strong>
+                    <small>{c.note || "Contribution"} · {fmtDate(c.dateISO)}</small>
+                  </span>
+                  <span className="contrib-edit-actions">
+                    <button type="button" className="m3-btn m3-btn-tonal m3-btn-small" onClick={() => setConfirmingContribId(null)}>
+                      Keep
+                    </button>
+                    <button
+                      type="button"
+                      className="m3-btn m3-btn-danger m3-btn-small"
+                      onClick={() => {
+                        void onDeleteContribution(c.id).then(() => setConfirmingContribId(null));
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </span>
+                </li>
+              );
+            }
+            return (
+              <li key={c.id} className="contrib-row">
+                <span className="contrib-main">
+                  <strong>{c.note || "Contribution"}</strong>
+                  <small>{fmtDate(c.dateISO)}</small>
+                </span>
+                <span className="contrib-amount" style={{ color: textVariant(color, theme.modes[prefs.mode].surface) }}>+{formatINR(c.amount)}</span>
+                <span className="contrib-actions">
+                  <button
+                    type="button"
+                    className="contrib-icon-btn"
+                    aria-label={`Edit contribution ${c.note || formatINR(c.amount)}`}
+                    onClick={() => {
+                      setEditingContribId(c.id);
+                      setEditAmountStr(String(c.amount));
+                      setEditNoteStr(c.note);
+                      setConfirmingContribId(null);
+                    }}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="contrib-icon-btn contrib-icon-btn-danger"
+                    aria-label={`Delete contribution ${c.note || formatINR(c.amount)}`}
+                    onClick={() => setConfirmingContribId(c.id)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -394,7 +488,7 @@ function GoalDetailSheet({
             <button type="button" className="m3-btn m3-btn-tonal" onClick={() => setConfirmingDelete(false)}>
               Keep goal
             </button>
-            <button type="button" className="m3-btn m3-btn-danger" onClick={() => onDelete(goal.id)}>
+            <button type="button" className="m3-btn m3-btn-danger" onClick={() => void onDelete(goal.id)}>
               <Trash2 size={17} /> Delete goal
             </button>
           </div>
@@ -403,7 +497,7 @@ function GoalDetailSheet({
         <>
           <div className="detail-sub-actions">
             {!completed && (
-              <button type="button" className="m3-btn m3-btn-tonal m3-btn-small" onClick={() => onMarkComplete(goal.id)}>
+              <button type="button" className="m3-btn m3-btn-tonal m3-btn-small" onClick={() => void onMarkComplete(goal.id)}>
                 <Trophy size={15} /> Mark complete
               </button>
             )}
@@ -422,10 +516,15 @@ function GoalDetailSheet({
                   className="m3-btn m3-btn-filled"
                   disabled={!amountValid}
                   onClick={() => {
-                    onContribute(goal.id, amountValue, noteStr.trim());
-                    setAdding(false);
-                    setAmountStr("");
-                    setNoteStr("");
+                    void onContribute(goal.id, amountValue, noteStr.trim())
+                      .then(() => {
+                        setAdding(false);
+                        setAmountStr("");
+                        setNoteStr("");
+                      })
+                      .catch(() => {
+                        // Stay in add mode; the screen surfaces the error.
+                      });
                   }}
                 >
                   Add {amountValid ? formatINR(amountValue) : "contribution"}
@@ -451,8 +550,20 @@ function GoalDetailSheet({
 }
 
 /* ── Goals screen ───────────────────────────────────────────────────── */
-export function GoalsScreen({ sampleData = false }: { sampleData?: boolean }) {
-  const [goals, setGoals] = useState<GoalItem[]>(() => (sampleData ? MOCK_GOALS : []));
+export function GoalsScreen({ sampleData = false, ready = true }: { sampleData?: boolean; ready?: boolean }) {
+  const {
+    goals,
+    loading,
+    error,
+    reload,
+    createGoal,
+    updateGoal,
+    deleteGoal,
+    addContribution,
+    updateContribution,
+    deleteContribution,
+    markComplete,
+  } = useGoals(sampleData ? "sample" : "personal", ready);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [formMode, setFormMode] = useState<null | { kind: "create" } | { kind: "edit"; goal: GoalItem }>(null);
 
@@ -467,41 +578,29 @@ export function GoalsScreen({ sampleData = false }: { sampleData?: boolean }) {
 
   const selected = goals.find((g) => g.id === selectedId) ?? null;
 
-  const handleContribute = (goalId: string, amount: number, note: string) => {
-    setGoals((prev) =>
-      prev.map((g) =>
-        g.id === goalId
-          ? { ...g, contributions: [...g.contributions, makeContribution(amount, MOCK_TODAY_ISO, note)] }
-          : g,
-      ),
-    );
+  const handleContribute = async (goalId: string, amount: number, note: string) => {
+    await addContribution(goalId, amount, note);
   };
 
-  const handleMarkComplete = (goalId: string) => {
-    setGoals((prev) =>
-      prev.map((g) => {
-        if (g.id !== goalId) return g;
-        const remaining = Math.max(g.targetAmount - goalSaved(g), 0);
-        return remaining > 0
-          ? { ...g, contributions: [...g.contributions, makeContribution(remaining, MOCK_TODAY_ISO, "Goal marked complete")] }
-          : g;
-      }),
-    );
+  const handleMarkComplete = async (goalId: string) => {
+    await markComplete(goalId);
   };
 
-  const handleDelete = (goalId: string) => {
-    setGoals((prev) => prev.filter((g) => g.id !== goalId));
-    setSelectedId(null);
+  const handleDelete = async (goalId: string) => {
+    try {
+      await deleteGoal(goalId);
+      setSelectedId(null);
+    } catch {
+      // Hook surfaces the error; goal remains listed.
+    }
   };
 
-  const handleCreate = (goal: GoalItem) => {
-    setGoals((prev) => [...prev, goal]);
-    setFormMode(null);
+  const handleCreate = async (draft: GoalDraft) => {
+    await createGoal(draft);
   };
 
-  const handleSave = (updated: GoalItem) => {
-    setGoals((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
-    setFormMode(null);
+  const handleSave = async (id: string, draft: GoalDraft) => {
+    await updateGoal(id, draft);
   };
 
   return (
@@ -538,6 +637,30 @@ export function GoalsScreen({ sampleData = false }: { sampleData?: boolean }) {
         </div>
       </header>
 
+      {loading ? (
+        <div className="db-state rise" aria-live="polite">
+          <span className="db-spinner" aria-hidden="true" />
+          <p>Loading your goals…</p>
+        </div>
+      ) : error && goals.length === 0 ? (
+        <div className="db-state rise" role="alert">
+          <h2>Couldn't load goals</h2>
+          <p>{error}</p>
+          <button type="button" className="m3-btn m3-btn-filled" onClick={() => void reload()}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <>
+          {error && (
+            <div className="db-banner" role="alert">
+              <span>{error}</span>
+              <button type="button" className="db-banner-btn" onClick={() => void reload()}>
+                Retry
+              </button>
+            </div>
+          )}
+
       {/* ── Active goals ───────────────────────────── */}
       <div className="goal-list">
         {active.map((goal, i) => (
@@ -572,12 +695,17 @@ export function GoalsScreen({ sampleData = false }: { sampleData?: boolean }) {
         </>
       )}
 
+        </>
+      )}
+
       {selected && (
         <GoalDetailSheet
           goal={selected}
           onClose={() => setSelectedId(null)}
           onContribute={handleContribute}
           onMarkComplete={handleMarkComplete}
+          onUpdateContribution={updateContribution}
+          onDeleteContribution={deleteContribution}
           onEdit={() => setFormMode({ kind: "edit", goal: selected })}
           onDelete={handleDelete}
         />

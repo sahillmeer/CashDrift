@@ -88,6 +88,29 @@ export interface Preferences {
   sampleData: boolean;
   /** First-launch choice (Start fresh / Explore sample) has been made. */
   onboardingDone: boolean;
+  /** Optional monthly spending budget in paise; null = safe-to-spend empty state. */
+  monthlyBudgetPaise: number | null;
+  /** Separate budget used only in sample mode; never copied to/from the personal budget. */
+  sampleMonthlyBudgetPaise: number | null;
+}
+
+/**
+ * Parses a budget input string into exact paise.
+ * Accepts plain rupee amounts with up to 2 decimal places (commas allowed).
+ * Empty/zero means "no budget" (null, ok). Excess precision or junk is rejected.
+ */
+export function parseBudgetInput(raw: string): { ok: true; paise: number | null } | { ok: false } {
+  const cleaned = raw.trim().replace(/,/g, "");
+  if (cleaned === "") return { ok: true, paise: null };
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return { ok: false };
+  const [intPart, fracPart = ""] = cleaned.split(".");
+  const paise = Number(intPart) * 100 + Number(fracPart.padEnd(2, "0") || "0");
+  if (!Number.isSafeInteger(paise)) return { ok: false };
+  return { ok: true, paise: paise > 0 ? paise : null };
+}
+
+function validBudgetPaise(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
 /** Patch type for updatePrefs: nested groups may be partial — the provider merges them. */
@@ -129,6 +152,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   presetId: "balanced",
   sampleData: false,
   onboardingDone: false,
+  monthlyBudgetPaise: null,
+  sampleMonthlyBudgetPaise: null,
 };
 
 function asString(value: unknown, fallback: string): string {
@@ -265,6 +290,8 @@ export function validatePreferences(raw: unknown): Preferences {
   prefs.presetId = typeof data.presetId === "string" ? data.presetId.slice(0, 60) : null;
   prefs.sampleData = data.sampleData === true;
   prefs.onboardingDone = data.onboardingDone === true;
+  prefs.monthlyBudgetPaise = validBudgetPaise(data.monthlyBudgetPaise);
+  prefs.sampleMonthlyBudgetPaise = validBudgetPaise(data.sampleMonthlyBudgetPaise);
 
   return prefs;
 }

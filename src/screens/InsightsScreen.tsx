@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { CATEGORY_LABELS, formatINR } from "../data/mock";
 import {
-  INSIGHT_TRANSACTIONS,
   buildObservations,
   categoryBreakdown,
   deltaPct,
@@ -23,10 +22,14 @@ import {
   patternStats,
   periodWindow,
   summarize,
+  toAnalyticsTx,
   trendBuckets,
   type InsightsPeriod,
   type Observation,
+  type TrendBucket,
 } from "../data/insightsData";
+import { useTransactions } from "../hooks/useFinancialData";
+import { todayISO } from "../db/models";
 import { textVariant } from "../theme/themes";
 import { useTheme } from "../theme/ThemeProvider";
 import { Donut } from "../ui/Donut";
@@ -37,7 +40,7 @@ function TrendChart({
   selected,
   onSelect,
 }: {
-  buckets: { label: string; income: number; expense: number }[];
+  buckets: TrendBucket[];
   selected: number;
   onSelect: (i: number) => void;
 }) {
@@ -46,14 +49,14 @@ function TrendChart({
   const PAD = { top: 12, right: 8, bottom: 22, left: 8 };
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
-  const max = Math.max(1, ...buckets.map((b) => Math.max(b.income, b.expense)));
+  const max = Math.max(1, ...buckets.map((b) => Math.max(b.incomePaise, b.expensePaise)));
   const n = buckets.length;
   const x = (i: number) => PAD.left + (n === 1 ? innerW / 2 : (i / (n - 1)) * innerW);
   const y = (v: number) => PAD.top + innerH - (v / max) * innerH;
 
-  const line = (key: "income" | "expense") =>
+  const line = (key: "incomePaise" | "expensePaise") =>
     buckets.map((b, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(b[key]).toFixed(1)}`).join(" ");
-  const area = `${line("expense")} L${x(n - 1).toFixed(1)} ${y(0).toFixed(1)} L${x(0).toFixed(1)} ${y(0).toFixed(1)} Z`;
+  const area = `${line("expensePaise")} L${x(n - 1).toFixed(1)} ${y(0).toFixed(1)} L${x(0).toFixed(1)} ${y(0).toFixed(1)} Z`;
 
   const labelIdx = [...new Set([0, Math.floor((n - 1) / 2), n - 1])];
 
@@ -73,14 +76,14 @@ function TrendChart({
           {formatCompactINR(max)}
         </text>
         <path d={area} fill="var(--accent-coral)" opacity={0.12} />
-        <path d={line("income")} fill="none" stroke="var(--accent-green)" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" className="trend-line" />
-        <path d={line("expense")} fill="none" stroke="var(--accent-coral)" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" className="trend-line" />
+        <path d={line("incomePaise")} fill="none" stroke="var(--accent-green)" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" className="trend-line" />
+        <path d={line("expensePaise")} fill="none" stroke="var(--accent-coral)" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" className="trend-line" />
         {buckets.map((b, i) =>
           i === selected ? (
             <g key={i}>
               <line x1={x(i)} x2={x(i)} y1={PAD.top} y2={y(0)} className="trend-cursor" />
-              <circle cx={x(i)} cy={y(b.income)} r={4.5} fill="var(--accent-green)" stroke="var(--surface)" strokeWidth={2} />
-              <circle cx={x(i)} cy={y(b.expense)} r={4.5} fill="var(--accent-coral)" stroke="var(--surface)" strokeWidth={2} />
+              <circle cx={x(i)} cy={y(b.incomePaise)} r={4.5} fill="var(--accent-green)" stroke="var(--surface)" strokeWidth={2} />
+              <circle cx={x(i)} cy={y(b.expensePaise)} r={4.5} fill="var(--accent-coral)" stroke="var(--surface)" strokeWidth={2} />
             </g>
           ) : null,
         )}
@@ -104,7 +107,7 @@ function TrendChart({
               onClick={() => onSelect(i)}
               style={{ cursor: "pointer" }}
             >
-              <title>{`${b.label}: in ${formatINR(b.income)}, out ${formatINR(b.expense)}`}</title>
+              <title>{`${b.label}: in ${formatINR(b.incomePaise / 100)}, out ${formatINR(b.expensePaise / 100)}`}</title>
             </rect>
           );
         })}
@@ -140,15 +143,20 @@ function DeltaChip({ current, previous, invert = false }: { current: number; pre
 }
 
 /* ── Insights screen ────────────────────────────────────────────────── */
-export function InsightsScreen() {
+export function InsightsScreen({ sampleData = false, ready = true }: { sampleData?: boolean; ready?: boolean }) {
   const { theme, prefs } = useTheme();
   const [period, setPeriod] = useState<InsightsPeriod>("month");
   const [bucketIdx, setBucketIdx] = useState<number | null>(null);
   const [catIdx, setCatIdx] = useState<number | null>(null);
+  const { records, loading, error, reload } = useTransactions(sampleData ? "sample" : "personal", ready);
+  const today = todayISO();
 
   const data = useMemo(() => {
-    const source = prefs.sampleData ? INSIGHT_TRANSACTIONS : [];
-    const window = periodWindow(period);
+    const source = records.map(toAnalyticsTx);
+    const dataStart = source.length
+      ? source.reduce((min, t) => (t.dateISO < min ? t.dateISO : min), source[0].dateISO)
+      : undefined;
+    const window = periodWindow(period, today, dataStart);
     const currentTx = inWindow(source, window.start, window.end);
     const prevTx = window.prevStart ? inWindow(source, window.prevStart, window.prevEnd) : [];
     const current = summarize(currentTx);
@@ -165,7 +173,7 @@ export function InsightsScreen() {
       categoryLabel: (k) => CATEGORY_LABELS[k],
     });
     return { window, current, previous, breakdown, patterns, buckets, observations };
-  }, [period, prefs.sampleData]);
+  }, [period, records, today]);
 
   const selBucket = data.buckets.length
     ? (bucketIdx !== null && bucketIdx < data.buckets.length ? bucketIdx : data.buckets.length - 1)
@@ -175,7 +183,7 @@ export function InsightsScreen() {
   const selCat = catIdx !== null ? data.breakdown[catIdx] ?? null : null;
 
   const periodLabel =
-    period === "week" ? "Last 7 days" : period === "month" ? "Last 30 days" : "2026 so far";
+    period === "week" ? "Last 7 days" : period === "month" ? "Last 30 days" : "All recorded time";
 
   return (
     <div className="screen insights-screen">
@@ -205,24 +213,48 @@ export function InsightsScreen() {
         </div>
       </header>
 
+      {loading ? (
+        <div className="db-state rise" aria-live="polite">
+          <span className="db-spinner" aria-hidden="true" />
+          <p>Loading your insights…</p>
+        </div>
+      ) : error && records.length === 0 ? (
+        <div className="db-state rise" role="alert">
+          <h2>Couldn't load insights</h2>
+          <p>{error}</p>
+          <button type="button" className="m3-btn m3-btn-filled" onClick={() => void reload()}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <>
+          {error && (
+            <div className="db-banner" role="alert">
+              <span>{error}</span>
+              <button type="button" className="db-banner-btn" onClick={() => void reload()}>
+                Retry
+              </button>
+            </div>
+          )}
+
       {/* ── Overview stats ─────────────────────────── */}
       <section className="insight-stats rise" style={{ animationDelay: "70ms" }} aria-label="Period overview">
         <div className="insight-stat">
           <span className="insight-stat-head"><ArrowDownLeft size={14} /> Income</span>
-          <strong>{formatINR(data.current.income)}</strong>
-          <DeltaChip current={data.current.income} previous={data.previous?.income ?? null} />
+          <strong>{formatINR(data.current.incomePaise / 100)}</strong>
+          <DeltaChip current={data.current.incomePaise} previous={data.previous?.incomePaise ?? null} />
         </div>
         <div className="insight-stat">
           <span className="insight-stat-head"><ArrowUpRight size={14} /> Expenses</span>
-          <strong>{formatINR(data.current.expense)}</strong>
-          <DeltaChip current={data.current.expense} previous={data.previous?.expense ?? null} invert />
+          <strong>{formatINR(data.current.expensePaise / 100)}</strong>
+          <DeltaChip current={data.current.expensePaise} previous={data.previous?.expensePaise ?? null} invert />
         </div>
         <div className="insight-stat">
           <span className="insight-stat-head"><Scale size={14} /> Net savings</span>
-          <strong className={data.current.net >= 0 ? "is-net-in" : "is-net-out"}>
-            {data.current.net >= 0 ? "+" : "−"}{formatINR(Math.abs(data.current.net))}
+          <strong className={data.current.netPaise >= 0 ? "is-net-in" : "is-net-out"}>
+            {data.current.netPaise >= 0 ? "+" : "−"}{formatINR(Math.abs(data.current.netPaise) / 100)}
           </strong>
-          <DeltaChip current={data.current.net} previous={data.previous?.net ?? null} />
+          <DeltaChip current={data.current.netPaise} previous={data.previous?.netPaise ?? null} />
         </div>
         <div className="insight-stat">
           <span className="insight-stat-head"><PiggyBank size={14} /> Savings rate</span>
@@ -237,7 +269,7 @@ export function InsightsScreen() {
         {data.previous
           ? " · vs the previous equivalent period"
           : prefs.sampleData
-            ? " · prototype data covers Jul–Dec 2026, so no prior-year comparison exists yet"
+            ? " · sample data covers roughly the last six months, so no prior-year comparison exists yet"
             : " · comparisons appear once you have data in this period"}
       </p>
 
@@ -266,9 +298,9 @@ export function InsightsScreen() {
             <div className="trend-readout" aria-live="polite">
               <span className="trend-readout-label">{bucket.label}</span>
               <span className="trend-readout-values">
-                <span className="is-in">In {formatINR(bucket.income)}</span>
-                <span className="is-out">Out {formatINR(bucket.expense)}</span>
-                <span>Net {bucket.income - bucket.expense >= 0 ? "+" : "−"}{formatINR(Math.abs(bucket.income - bucket.expense))}</span>
+                <span className="is-in">In {formatINR(bucket.incomePaise / 100)}</span>
+                <span className="is-out">Out {formatINR(bucket.expensePaise / 100)}</span>
+                <span>Net {bucket.incomePaise - bucket.expensePaise >= 0 ? "+" : "−"}{formatINR(Math.abs(bucket.incomePaise - bucket.expensePaise) / 100)}</span>
               </span>
             </div>
           </>
@@ -281,7 +313,7 @@ export function InsightsScreen() {
       <section className="panel insight-panel rise" style={{ animationDelay: "210ms" }} aria-label="Spending breakdown">
         <div className="section-head">
           <h2>Where it went</h2>
-          <span className="section-link">{formatINR(data.current.expense)}</span>
+          <span className="section-link">{formatINR(data.current.expensePaise / 100)}</span>
         </div>
         {data.breakdown.length === 0 ? (
           <p className="goal-empty-note">No spending recorded in this period.</p>
@@ -290,7 +322,7 @@ export function InsightsScreen() {
             <Donut
               segments={data.breakdown.map((b) => ({ name: CATEGORY_LABELS[b.key], pct: b.pct, color: theme.categories[b.key] }))}
               centreTop="Spent"
-              centreValue={formatCompactINR(data.current.expense)}
+              centreValue={formatCompactINR(data.current.expensePaise)}
               active={catIdx}
               onActiveChange={setCatIdx}
               onSelect={setCatIdx}
@@ -309,7 +341,7 @@ export function InsightsScreen() {
                     <span className="legend-dot" style={{ background: theme.categories[b.key] }} />
                     <span className="legend-name">{CATEGORY_LABELS[b.key]}</span>
                     <span className="legend-pct">{b.pct}%</span>
-                    <span className="legend-amount">{formatINR(b.total)}</span>
+                    <span className="legend-amount">{formatINR(b.totalPaise / 100)}</span>
                   </button>
                 </li>
               ))}
@@ -322,12 +354,12 @@ export function InsightsScreen() {
                   <span className="cat-detail-pct" style={{ color: textVariant(theme.categories[selCat.key], theme.modes[prefs.mode].surfaceLow) }}>{selCat.pct}%</span>
                 </div>
                 <div className="cat-detail-grid">
-                  <span><small>Spent</small><strong>{formatINR(selCat.total)}</strong></span>
+                  <span><small>Spent</small><strong>{formatINR(selCat.totalPaise / 100)}</strong></span>
                   <span><small>Transactions</small><strong>{selCat.count}</strong></span>
-                  <span><small>Average</small><strong>{formatINR(selCat.average)}</strong></span>
+                  <span><small>Average</small><strong>{formatINR(selCat.averagePaise / 100)}</strong></span>
                   <span>
                     <small>Largest</small>
-                    <strong>{selCat.largest ? `${selCat.largest.name} · ${formatINR(Math.abs(selCat.largest.amount))}` : "—"}</strong>
+                    <strong>{selCat.largest ? `${selCat.largest.name} · ${formatINR(Math.abs(selCat.largest.amountPaise) / 100)}` : "—"}</strong>
                   </span>
                 </div>
               </div>
@@ -349,12 +381,12 @@ export function InsightsScreen() {
                 <span
                   className="pattern-bar-fill"
                   style={{
-                    width: `${Math.max(data.patterns.weekday.avgPerDay, data.patterns.weekend.avgPerDay) > 0 ? (data.patterns.weekday.avgPerDay / Math.max(data.patterns.weekday.avgPerDay, data.patterns.weekend.avgPerDay)) * 100 : 0}%`,
+                    width: `${Math.max(data.patterns.weekday.avgPerDayPaise, data.patterns.weekend.avgPerDayPaise) > 0 ? (data.patterns.weekday.avgPerDayPaise / Math.max(data.patterns.weekday.avgPerDayPaise, data.patterns.weekend.avgPerDayPaise)) * 100 : 0}%`,
                     background: "var(--accent-blue)",
                   }}
                 />
               </span>
-              <span className="pattern-bar-value">{formatINR(data.patterns.weekday.avgPerDay)}<small>/day</small></span>
+              <span className="pattern-bar-value">{formatINR(data.patterns.weekday.avgPerDayPaise / 100)}<small>/day</small></span>
             </div>
             <div className="pattern-bar-row">
               <span className="pattern-bar-label">Weekends</span>
@@ -362,26 +394,26 @@ export function InsightsScreen() {
                 <span
                   className="pattern-bar-fill"
                   style={{
-                    width: `${Math.max(data.patterns.weekday.avgPerDay, data.patterns.weekend.avgPerDay) > 0 ? (data.patterns.weekend.avgPerDay / Math.max(data.patterns.weekday.avgPerDay, data.patterns.weekend.avgPerDay)) * 100 : 0}%`,
+                    width: `${Math.max(data.patterns.weekday.avgPerDayPaise, data.patterns.weekend.avgPerDayPaise) > 0 ? (data.patterns.weekend.avgPerDayPaise / Math.max(data.patterns.weekday.avgPerDayPaise, data.patterns.weekend.avgPerDayPaise)) * 100 : 0}%`,
                     background: "var(--accent-amber)",
                   }}
                 />
               </span>
-              <span className="pattern-bar-value">{formatINR(data.patterns.weekend.avgPerDay)}<small>/day</small></span>
+              <span className="pattern-bar-value">{formatINR(data.patterns.weekend.avgPerDayPaise / 100)}<small>/day</small></span>
             </div>
           </div>
           <div className="pattern-tiles">
             <div className="pattern-tile">
               <Zap size={16} className="pattern-tile-icon tone-warn" />
               <span>
-                <strong>{data.patterns.highestDay ? formatINR(data.patterns.highestDay.total) : "—"}</strong>
+                <strong>{data.patterns.highestDay ? formatINR(data.patterns.highestDay.totalPaise / 100) : "—"}</strong>
                 <small>Highest day{data.patterns.highestDay ? ` · ${new Date(`${data.patterns.highestDay.dateISO}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}` : ""}</small>
               </span>
             </div>
             <div className="pattern-tile">
               <CalendarDays size={16} className="pattern-tile-icon tone-info" />
               <span>
-                <strong>{formatINR(data.patterns.avgDailyExpense)}</strong>
+                <strong>{formatINR(data.patterns.avgDailyExpensePaise / 100)}</strong>
                 <small>Average daily spend</small>
               </span>
             </div>
@@ -416,9 +448,11 @@ export function InsightsScreen() {
           </ul>
         )}
         <p className="insights-footnote">
-          <Sparkles size={13} /> Observations are calculated from the prototype dataset shown in these charts.
+          <Sparkles size={13} /> Observations are calculated from the transactions shown in these charts.
         </p>
       </section>
+        </>
+      )}
     </div>
   );
 }

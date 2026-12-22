@@ -5,19 +5,20 @@ import {
   ChevronRight,
   Funnel,
   Pencil,
+  Plus,
   Repeat,
   Search,
   Trash2,
   X,
 } from "lucide-react";
+import { todayISO } from "../db/models";
 import {
-  ACTIVITY_TRANSACTIONS,
   CATEGORY_LABELS,
-  MOCK_TODAY_ISO,
   formatINR,
   formatSignedINR,
   type ActivityTransaction,
 } from "../data/mock";
+import { useTransactions } from "../hooks/useFinancialData";
 import { textVariant, type CategoryKey } from "../theme/themes";
 import { useTheme } from "../theme/ThemeProvider";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -42,8 +43,9 @@ const PERIOD_CUTOFF: Record<Period, string> = {
 const CATEGORY_KEYS: CategoryKey[] = ["food", "shopping", "transport", "home", "leisure", "income"];
 
 function dayLabel(dateISO: string): string {
-  if (dateISO === MOCK_TODAY_ISO) return "Today";
-  const yesterday = new Date(`${MOCK_TODAY_ISO}T00:00:00Z`);
+  const today = todayISO();
+  if (dateISO === today) return "Today";
+  const yesterday = new Date(`${today}T00:00:00Z`);
   yesterday.setUTCDate(yesterday.getUTCDate() - 1);
   if (dateISO === yesterday.toISOString().slice(0, 10)) return "Yesterday";
   const d = new Date(`${dateISO}T00:00:00Z`);
@@ -64,8 +66,8 @@ function TxDetailSheet({
 }: {
   tx: ActivityTransaction;
   onClose: () => void;
-  onSave: (updated: ActivityTransaction) => void;
-  onDelete: (id: string) => void;
+  onSave: (updated: ActivityTransaction) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
 }) {
   const { theme, prefs } = useTheme();
   const color = theme.categories[tx.categoryKey];
@@ -91,15 +93,19 @@ function TxDetailSheet({
   const amountValue = parseInt(draftAmount.replace(/[^0-9]/g, ""), 10);
   const amountValid = Number.isFinite(amountValue) && amountValue > 0;
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!amountValid) return;
-    onSave({
-      ...tx,
-      name: draftName.trim() || tx.name,
-      amount: draftType === "in" ? amountValue : -amountValue,
-      categoryKey: draftCategory,
-    });
-    setEditing(false);
+    try {
+      await onSave({
+        ...tx,
+        name: draftName.trim() || tx.name,
+        amount: draftType === "in" ? amountValue : -amountValue,
+        categoryKey: draftCategory,
+      });
+      setEditing(false);
+    } catch {
+      // Stay in edit mode; the screen surfaces the persistence error.
+    }
   };
 
   return (
@@ -149,7 +155,7 @@ function TxDetailSheet({
                 <button type="button" className="m3-btn m3-btn-tonal" onClick={() => setConfirmingDelete(false)}>
                   Cancel
                 </button>
-                <button type="button" className="m3-btn m3-btn-danger" onClick={() => onDelete(tx.id)}>
+                <button type="button" className="m3-btn m3-btn-danger" onClick={() => void onDelete(tx.id)}>
                   <Trash2 size={17} /> Delete
                 </button>
               </div>
@@ -221,14 +227,139 @@ function TxDetailSheet({
   );
 }
 
-/* ── Activity screen ────────────────────────────────────────────────── */
-export function ActivityScreen({ sampleData = false }: { sampleData?: boolean }) {
-  const { theme, prefs } = useTheme();
-  // Sample fixtures only seed the list when sample mode is on; personal
-  // (in-memory) records created from empty stay separate from fixtures.
-  const [items, setItems] = useState<ActivityTransaction[]>(() =>
-    sampleData ? ACTIVITY_TRANSACTIONS : [],
+/* ── Add transaction sheet ──────────────────────────────────────────── */
+function nowHHMM(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function AddTransactionSheet({
+  onClose,
+  onCreate,
+}: {
+  onClose: () => void;
+  onCreate: (input: {
+    name: string;
+    amount: number;
+    categoryKey: CategoryKey;
+    dateISO: string;
+    time?: string;
+    note?: string;
+  }) => Promise<void>;
+}) {
+  const { theme } = useTheme();
+  const [type, setType] = useState<"income" | "expense">("expense");
+  const [amountStr, setAmountStr] = useState("");
+  const [categoryKey, setCategoryKey] = useState<CategoryKey>("food");
+  const [dateStr, setDateStr] = useState(todayISO());
+  const [timeStr, setTimeStr] = useState(nowHHMM());
+  const [noteStr, setNoteStr] = useState("");
+
+  const amountValue = parseFloat(amountStr.replace(/[^0-9.]/g, ""));
+  const amountValid = Number.isFinite(amountValue) && amountValue > 0;
+  const valid = amountValid && dateStr.length === 10;
+
+  const handleSubmit = async () => {
+    if (!valid) return;
+    try {
+      await onCreate({
+        // No title field in this flow: the note (or category) names the record.
+        name: noteStr.trim() || CATEGORY_LABELS[categoryKey],
+        amount: type === "income" ? amountValue : -amountValue,
+        categoryKey,
+        dateISO: dateStr,
+        time: timeStr || undefined,
+        note: noteStr.trim(),
+      });
+      onClose();
+    } catch {
+      // Stay in the sheet; the screen surfaces the persistence error.
+    }
+  };
+
+  return (
+    <BottomSheet open onClose={onClose} label="Add transaction">
+      <h2 className="sheet-title">Add transaction</h2>
+      <div className="edit-form">
+        <div className="field">
+          <span>Type</span>
+          <div className="seg-control">
+            <button type="button" className={type === "income" ? "is-active" : ""} onClick={() => setType("income")}>
+              <ArrowDownLeft size={15} /> Income
+            </button>
+            <button type="button" className={type === "expense" ? "is-active" : ""} onClick={() => setType("expense")}>
+              <ArrowUpRight size={15} /> Expense
+            </button>
+          </div>
+        </div>
+        <label className="field">
+          <span>Amount (₹)</span>
+          <input
+            value={amountStr}
+            onChange={(e) => setAmountStr(e.target.value)}
+            inputMode="decimal"
+            placeholder="0"
+            autoFocus
+          />
+        </label>
+        <div className="field">
+          <span>Category</span>
+          <div className="chip-wrap">
+            {CATEGORY_KEYS.map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`chip${categoryKey === key ? " is-active" : ""}`}
+                aria-pressed={categoryKey === key}
+                onClick={() => setCategoryKey(key)}
+              >
+                <span className="legend-dot" style={{ background: theme.categories[key] }} />
+                {CATEGORY_LABELS[key]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field-row">
+          <label className="field">
+            <span>Date</span>
+            <input type="date" value={dateStr} onChange={(e) => setDateStr(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Time (optional)</span>
+            <input type="time" value={timeStr} onChange={(e) => setTimeStr(e.target.value)} />
+          </label>
+        </div>
+        <label className="field">
+          <span>Note (optional)</span>
+          <input
+            value={noteStr}
+            onChange={(e) => setNoteStr(e.target.value)}
+            placeholder="What was this for?"
+          />
+        </label>
+        <div className="sheet-actions">
+          <button type="button" className="m3-btn m3-btn-tonal" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="m3-btn m3-btn-filled" disabled={!valid} onClick={() => void handleSubmit()}>
+            <Plus size={17} /> Add transaction
+          </button>
+        </div>
+      </div>
+    </BottomSheet>
   );
+}
+
+/* ── Activity screen ────────────────────────────────────────────────── */
+export function ActivityScreen({ sampleData = false, ready = true }: { sampleData?: boolean; ready?: boolean }) {
+  const { theme, prefs } = useTheme();
+  // Persistent records from IndexedDB, scoped to exactly one source:
+  // sample rows when sample mode is on, personal rows when it's off.
+  const { items, loading, error, reload, updateTransaction, removeTransaction, createTransaction } = useTransactions(
+    sampleData ? "sample" : "personal",
+    ready,
+  );
+  const [showAdd, setShowAdd] = useState(false);
   const [period, setPeriod] = useState<Period>("month");
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
@@ -280,13 +411,17 @@ export function ActivityScreen({ sampleData = false }: { sampleData?: boolean })
 
   const selected = items.find((tx) => tx.id === selectedId) ?? null;
 
-  const handleSave = (updated: ActivityTransaction) => {
-    setItems((prev) => prev.map((tx) => (tx.id === updated.id ? updated : tx)));
+  const handleSave = async (updated: ActivityTransaction) => {
+    await updateTransaction(updated);
   };
 
-  const handleDelete = (id: string) => {
-    setItems((prev) => prev.filter((tx) => tx.id !== id));
-    setSelectedId(null);
+  const handleDelete = async (id: string) => {
+    try {
+      await removeTransaction(id);
+      setSelectedId(null);
+    } catch {
+      // Hook surfaces the error; sheet stays open so nothing is lost silently.
+    }
   };
 
   return (
@@ -294,8 +429,15 @@ export function ActivityScreen({ sampleData = false }: { sampleData?: boolean })
       {/* ── Header ─────────────────────────────────── */}
       <header className="activity-hero rise">
         <div className="activity-hero-blob" aria-hidden="true" />
-        <p className="eyebrow eyebrow-on-dark">Your money trail</p>
-        <h1>Activity</h1>
+        <div className="activity-hero-top">
+          <div>
+            <p className="eyebrow eyebrow-on-dark">Your money trail</p>
+            <h1>Activity</h1>
+          </div>
+          <button type="button" className="activity-add-btn" onClick={() => setShowAdd(true)}>
+            <Plus size={17} /> Add
+          </button>
+        </div>
         <div className="activity-summary">
           <div className="activity-stat">
             <span className="activity-stat-label"><ArrowDownLeft size={13} /> In</span>
@@ -317,6 +459,30 @@ export function ActivityScreen({ sampleData = false }: { sampleData?: boolean })
           {period !== "year" ? ` · ${PERIODS.find((p) => p.id === period)?.label}` : ""}
         </p>
       </header>
+
+      {loading ? (
+        <div className="db-state rise" aria-live="polite">
+          <span className="db-spinner" aria-hidden="true" />
+          <p>Loading your transactions…</p>
+        </div>
+      ) : error && items.length === 0 ? (
+        <div className="db-state rise" role="alert">
+          <h2>Couldn't load transactions</h2>
+          <p>{error}</p>
+          <button type="button" className="m3-btn m3-btn-filled" onClick={() => void reload()}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <>
+          {error && (
+            <div className="db-banner" role="alert">
+              <span>{error}</span>
+              <button type="button" className="db-banner-btn" onClick={() => void reload()}>
+                Retry
+              </button>
+            </div>
+          )}
 
       {/* ── Controls ───────────────────────────────── */}
       <div className="activity-controls rise" style={{ animationDelay: "80ms" }}>
@@ -434,6 +600,18 @@ export function ActivityScreen({ sampleData = false }: { sampleData?: boolean })
             </section>
           );
         })
+      )}
+
+        </>
+      )}
+
+      {showAdd && (
+        <AddTransactionSheet
+          onClose={() => setShowAdd(false)}
+          onCreate={async (input) => {
+            await createTransaction(input);
+          }}
+        />
       )}
 
       {selected && (

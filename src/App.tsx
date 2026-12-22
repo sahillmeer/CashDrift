@@ -8,11 +8,48 @@ import { StudioScreen } from "./screens/StudioScreen";
 import { YouScreen } from "./screens/YouScreen";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { useTheme } from "./theme/ThemeProvider";
+import { repositories } from "./db/repositories";
+import { createSampleLifecycle } from "./db/seed";
 
 export default function App() {
   const { prefs } = useTheme();
   const [tab, setTab] = useState<TabId>("home");
   const [studioOpen, setStudioOpen] = useState(false);
+  const [dataReady, setDataReady] = useState(false);
+  const [dbError, setDbError] = useState<string | null>(null);
+  const [dbRetryEpoch, setDbRetryEpoch] = useState(0);
+
+  // Sample lifecycle: operations are serialized through a queue so rapid
+  // ON/OFF/ON toggling always ends in the last-requested state, and only
+  // ever touches source:"sample" rows. Screens stay in their loading
+  // state until the queue settles for the current preference.
+  const lifecycleRef = useRef<ReturnType<typeof createSampleLifecycle> | null>(null);
+  if (lifecycleRef.current === null) {
+    lifecycleRef.current = createSampleLifecycle(repositories);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setDataReady(false);
+    lifecycleRef.current!.sync(prefs.sampleData).then(
+      () => {
+        if (!cancelled) {
+          setDbError(null);
+          setDataReady(true);
+        }
+      },
+      (err: unknown) => {
+        if (!cancelled) {
+          setDbError(err instanceof Error ? err.message : "Sample data could not be prepared.");
+          setDataReady(true);
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.sampleData, dbRetryEpoch]);
   const scrollByTab = useRef<Partial<Record<TabId, number>>>({});
   const panelRefs = useRef<Partial<Record<TabId, HTMLDivElement | null>>>({});
   const previousTab = useRef<TabId>("home");
@@ -55,6 +92,15 @@ export default function App() {
 
   return (
     <div className={`app-shell${studioOpen ? " has-studio" : ""}`}>
+      {dbError && (
+        <div className="db-banner app-db-banner" role="alert">
+          <span>Local database: {dbError}</span>
+          <button type="button" className="db-banner-btn" onClick={() => setDbRetryEpoch((n) => n + 1)}>
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="aurora" aria-hidden="true">
         <span className="blob blob-1" />
         <span className="blob blob-2" />
@@ -66,27 +112,27 @@ export default function App() {
           switches AND excursions into Studio. */}
       <div className="tab-panel" hidden={studioOpen || tab !== "home"} ref={(el) => { panelRefs.current.home = el; }}>
         <ErrorBoundary label="Home">
-          <HomeScreen />
+          <HomeScreen sampleData={prefs.sampleData} ready={dataReady} />
         </ErrorBoundary>
       </div>
       <div className="tab-panel" hidden={studioOpen || tab !== "activity"} ref={(el) => { panelRefs.current.activity = el; }}>
         <ErrorBoundary label="Activity">
-          <ActivityScreen key={prefs.sampleData ? "sample" : "personal"} sampleData={prefs.sampleData} />
+          <ActivityScreen sampleData={prefs.sampleData} ready={dataReady} />
         </ErrorBoundary>
       </div>
       <div className="tab-panel" hidden={studioOpen || tab !== "goals"} ref={(el) => { panelRefs.current.goals = el; }}>
         <ErrorBoundary label="Goals">
-          <GoalsScreen key={prefs.sampleData ? "sample" : "personal"} sampleData={prefs.sampleData} />
+          <GoalsScreen sampleData={prefs.sampleData} ready={dataReady} />
         </ErrorBoundary>
       </div>
       <div className="tab-panel" hidden={studioOpen || tab !== "insights"} ref={(el) => { panelRefs.current.insights = el; }}>
         <ErrorBoundary label="Insights">
-          <InsightsScreen />
+          <InsightsScreen sampleData={prefs.sampleData} ready={dataReady} />
         </ErrorBoundary>
       </div>
       <div className="tab-panel" hidden={studioOpen || tab !== "you"} ref={(el) => { panelRefs.current.you = el; }}>
         <ErrorBoundary label="You">
-          <YouScreen onOpenStudio={() => setStudioOpen(true)} />
+          <YouScreen onOpenStudio={() => setStudioOpen(true)} sampleData={prefs.sampleData} ready={dataReady} />
         </ErrorBoundary>
       </div>
 

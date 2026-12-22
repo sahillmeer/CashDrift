@@ -1,32 +1,32 @@
 /**
- * Insights prototype dataset + calculations.
- * The dataset is generated deterministically (seeded PRNG) so every chart,
- * delta and observation on screen is arithmetically derived from the same
- * transactions — nothing on the Insights screen is hand-claimed.
- * A later IndexedDB layer will replace the generator with real rows.
+ * Insights calculations over stored transactions.
+ * All money math is integer paise internally; conversion to rupees
+ * happens only at display formatting, so totals never drift by fractions.
+ * (The former seeded fixture generator was retired in Phase 2 Step 4 —
+ * sample records now live in IndexedDB via db/seed.ts.)
  */
-import { MOCK_TODAY_ISO, formatINR, type ActivityTransaction } from "./mock";
+import { formatINR } from "./mock";
+import { todayISO, type TransactionRecord } from "../db/models";
 import type { CategoryKey } from "../theme/themes";
 
 export type InsightsPeriod = "week" | "month" | "year";
 
-export interface InsightTx {
+/** Analytics view of a stored transaction: signed paise (+income / −expense). */
+export interface AnalyticsTx {
   id: string;
   dateISO: string;
   categoryKey: CategoryKey;
   name: string;
-  /** Signed: positive = income, negative = expense. */
-  amount: number;
+  amountPaise: number;
 }
 
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+export function toAnalyticsTx(record: TransactionRecord): AnalyticsTx {
+  return {
+    id: record.id,
+    dateISO: record.dateISO,
+    categoryKey: record.categoryId,
+    name: record.name,
+    amountPaise: record.type === "income" ? record.amountPaise : -record.amountPaise,
   };
 }
 
@@ -40,97 +40,11 @@ function dayOfWeek(iso: string): number {
   return new Date(`${iso}T00:00:00Z`).getUTCDay(); // 0 Sun … 6 Sat
 }
 
-const MERCHANTS: Record<Exclude<CategoryKey, "income">, string[]> = {
-  food: ["Swiggy", "Zomato", "Blue Tokai Coffee", "Cafe Crust", "BigBasket Fresh"],
-  shopping: ["Amazon", "Myntra", "Bookstore", "IKEA", "Decathlon"],
-  transport: ["Metro Card", "IOCL Petrol", "Uber", "Rapido", "Fastag Toll"],
-  home: ["Electricity Bill", "Gas Bill", "Mr DIY Store", "Urban Company"],
-  leisure: ["PVR Cinemas", "Cultpass Gym", "Steam Games", "Concert Tickets"],
-};
-
-function pick<T>(rng: () => number, arr: readonly T[]): T {
-  return arr[Math.floor(rng() * arr.length)];
+export function diffDays(aISO: string, bISO: string): number {
+  const a = new Date(`${aISO}T00:00:00Z`).getTime();
+  const b = new Date(`${bISO}T00:00:00Z`).getTime();
+  return Math.round((b - a) / 86400000);
 }
-
-function round10(n: number): number {
-  return Math.round(n / 10) * 10;
-}
-
-function generateDataset(): InsightTx[] {
-  const rng = mulberry32(20261221);
-  const txs: InsightTx[] = [];
-  let seq = 0;
-  const push = (dateISO: string, categoryKey: CategoryKey, name: string, amount: number) => {
-    seq += 1;
-    txs.push({ id: `i${seq}`, dateISO, categoryKey, name, amount });
-  };
-
-  const start = "2026-07-01";
-  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-  // Monthly anchors: salary (1st), rent (15th), electricity (20th), interest (13th), freelance (mid-month)
-  for (let year = 2026, month = 7; year <= 2026; ) {
-    const ym = `${year}-${String(month).padStart(2, "0")}`;
-    if (`${ym}-01` > MOCK_TODAY_ISO) break;
-    const monthIdx = month - 1;
-    push(`${ym}-01`, "income", `Salary — ${monthNames[monthIdx]}`, 92400);
-    push(`${ym}-13`, "income", "Interest Credited", round10(350 + rng() * 200));
-    push(`${ym}-15`, "home", "Rent", -32000);
-    push(`${ym}-20`, "home", "Electricity Bill", -round10(1200 + rng() * 1100));
-    if (rng() > 0.35) {
-      const day = String(8 + Math.floor(rng() * 14)).padStart(2, "0");
-      push(`${ym}-${day}`, "income", "Freelance Payment", round10(6000 + rng() * 7000));
-    }
-    month += 1;
-    if (month > 12) {
-      month = 1;
-      year += 1;
-    }
-  }
-
-  // Daily discretionary spending, weekends busier & pricier
-  const ranges: Record<Exclude<CategoryKey, "income">, [number, number]> = {
-    food: [150, 900],
-    shopping: [300, 2500],
-    transport: [150, 1600],
-    home: [200, 1800],
-    leisure: [250, 1800],
-  };
-  const weights: [Exclude<CategoryKey, "income">, number][] = [
-    ["food", 0.34],
-    ["shopping", 0.18],
-    ["transport", 0.16],
-    ["home", 0.12],
-    ["leisure", 0.2],
-  ];
-  const pickCategory = (): Exclude<CategoryKey, "income"> => {
-    let r = rng();
-    for (const [key, w] of weights) {
-      if (r < w) return key;
-      r -= w;
-    }
-    return "food";
-  };
-
-  for (let day = start; day <= MOCK_TODAY_ISO; day = isoPlusDays(day, 1)) {
-    const dow = dayOfWeek(day);
-    const weekend = dow === 0 || dow === 6;
-    // Skip the seeded monthly-anchor days for discretionary noise on the 1st/15th sometimes
-    const rolls = rng();
-    const count = rolls < 0.18 ? 0 : rolls < 0.62 ? 1 : rolls < 0.88 ? 2 : 3;
-    for (let i = 0; i < count; i += 1) {
-      const cat = pickCategory();
-      const [lo, hi] = ranges[cat];
-      const amount = round10((lo + rng() * (hi - lo)) * (weekend ? 1.3 : 1));
-      push(day, cat, pick(rng, MERCHANTS[cat]), -amount);
-    }
-  }
-
-  return txs.sort((a, b) => a.dateISO.localeCompare(b.dateISO));
-}
-
-export const INSIGHT_TRANSACTIONS: InsightTx[] = generateDataset();
-export const INSIGHT_DATA_START = INSIGHT_TRANSACTIONS[0].dateISO;
 
 /* ── Period windows ─────────────────────────────────────────────────── */
 export interface PeriodWindow {
@@ -141,49 +55,54 @@ export interface PeriodWindow {
   prevEnd: string | null;
 }
 
-export function periodWindow(period: InsightsPeriod, endISO: string = MOCK_TODAY_ISO): PeriodWindow {
+/**
+ * Windows are trailing periods ending at `endISO` (today by default);
+ * "previous" is the equally-sized window immediately before. Future-dated
+ * records are excluded everywhere because windows end at `endISO`.
+ * Year starts at the earliest available record when provided.
+ */
+export function periodWindow(
+  period: InsightsPeriod,
+  endISO: string = todayISO(),
+  dataStartISO?: string,
+): PeriodWindow {
   if (period === "week") {
     return { start: isoPlusDays(endISO, -6), end: endISO, days: 7, prevStart: isoPlusDays(endISO, -13), prevEnd: isoPlusDays(endISO, -7) };
   }
   if (period === "month") {
     return { start: isoPlusDays(endISO, -29), end: endISO, days: 30, prevStart: isoPlusDays(endISO, -59), prevEnd: isoPlusDays(endISO, -30) };
   }
-  return { start: INSIGHT_DATA_START, end: endISO, days: diffDays(INSIGHT_DATA_START, endISO) + 1, prevStart: null, prevEnd: null };
+  const start = dataStartISO ?? isoPlusDays(endISO, -364);
+  return { start, end: endISO, days: diffDays(start, endISO) + 1, prevStart: null, prevEnd: null };
 }
 
-export function diffDays(aISO: string, bISO: string): number {
-  const a = new Date(`${aISO}T00:00:00Z`).getTime();
-  const b = new Date(`${bISO}T00:00:00Z`).getTime();
-  return Math.round((b - a) / 86400000);
-}
-
-export function inWindow(txns: InsightTx[], start: string | null, end: string | null): InsightTx[] {
+export function inWindow(txns: AnalyticsTx[], start: string | null, end: string | null): AnalyticsTx[] {
   if (!start || !end) return [];
   return txns.filter((t) => t.dateISO >= start && t.dateISO <= end);
 }
 
-/* ── Summaries ──────────────────────────────────────────────────────── */
+/* ── Summaries (all paise) ──────────────────────────────────────────── */
 export interface PeriodSummary {
-  income: number;
-  expense: number; // absolute
-  net: number;
+  incomePaise: number;
+  expensePaise: number; // absolute
+  netPaise: number;
   count: number;
   savingsRate: number; // % of income
 }
 
-export function summarize(txns: InsightTx[]): PeriodSummary {
-  let income = 0;
-  let expense = 0;
+export function summarize(txns: AnalyticsTx[]): PeriodSummary {
+  let incomePaise = 0;
+  let expensePaise = 0;
   for (const t of txns) {
-    if (t.amount >= 0) income += t.amount;
-    else expense += Math.abs(t.amount);
+    if (t.amountPaise >= 0) incomePaise += t.amountPaise;
+    else expensePaise += Math.abs(t.amountPaise);
   }
   return {
-    income,
-    expense,
-    net: income - expense,
+    incomePaise,
+    expensePaise,
+    netPaise: incomePaise - expensePaise,
     count: txns.length,
-    savingsRate: income > 0 ? Math.round(((income - expense) / income) * 100) : 0,
+    savingsRate: incomePaise > 0 ? Math.round(((incomePaise - expensePaise) / incomePaise) * 100) : 0,
   };
 }
 
@@ -195,17 +114,17 @@ export function deltaPct(current: number, previous: number): number | null {
 
 export interface CategorySlice {
   key: CategoryKey;
-  total: number; // absolute expense
+  totalPaise: number; // absolute expense
   pct: number; // share of period expense
   count: number;
-  average: number;
-  largest: InsightTx | null;
+  averagePaise: number;
+  largest: AnalyticsTx | null;
 }
 
-export function categoryBreakdown(txns: InsightTx[]): CategorySlice[] {
-  const expenses = txns.filter((t) => t.amount < 0);
-  const totalExpense = expenses.reduce((s, t) => s + Math.abs(t.amount), 0);
-  const byKey = new Map<CategoryKey, InsightTx[]>();
+export function categoryBreakdown(txns: AnalyticsTx[]): CategorySlice[] {
+  const expenses = txns.filter((t) => t.amountPaise < 0);
+  const totalExpense = expenses.reduce((s, t) => s + Math.abs(t.amountPaise), 0);
+  const byKey = new Map<CategoryKey, AnalyticsTx[]>();
   for (const t of expenses) {
     const list = byKey.get(t.categoryKey) ?? [];
     list.push(t);
@@ -213,31 +132,34 @@ export function categoryBreakdown(txns: InsightTx[]): CategorySlice[] {
   }
   return [...byKey.entries()]
     .map(([key, list]) => {
-      const total = list.reduce((s, t) => s + Math.abs(t.amount), 0);
-      const largest = list.reduce<InsightTx | null>((best, t) => (best === null || Math.abs(t.amount) > Math.abs(best.amount) ? t : best), null);
+      const totalPaise = list.reduce((s, t) => s + Math.abs(t.amountPaise), 0);
+      const largest = list.reduce<AnalyticsTx | null>(
+        (best, t) => (best === null || Math.abs(t.amountPaise) > Math.abs(best.amountPaise) ? t : best),
+        null,
+      );
       return {
         key,
-        total,
-        pct: totalExpense > 0 ? Math.round((total / totalExpense) * 100) : 0,
+        totalPaise,
+        pct: totalExpense > 0 ? Math.round((totalPaise / totalExpense) * 100) : 0,
         count: list.length,
-        average: list.length ? Math.round(total / list.length) : 0,
+        averagePaise: list.length ? Math.round(totalPaise / list.length) : 0,
         largest,
       };
     })
-    .sort((a, b) => b.total - a.total);
+    .sort((a, b) => b.totalPaise - a.totalPaise);
 }
 
 /* ── Patterns ───────────────────────────────────────────────────────── */
 export interface PatternStats {
-  weekday: { total: number; days: number; avgPerDay: number };
-  weekend: { total: number; days: number; avgPerDay: number };
-  highestDay: { dateISO: string; total: number } | null;
-  avgDailyExpense: number;
-  largestExpense: InsightTx | null;
+  weekday: { totalPaise: number; days: number; avgPerDayPaise: number };
+  weekend: { totalPaise: number; days: number; avgPerDayPaise: number };
+  highestDay: { dateISO: string; totalPaise: number } | null;
+  avgDailyExpensePaise: number;
+  largestExpense: AnalyticsTx | null;
 }
 
-export function patternStats(txns: InsightTx[], window: PeriodWindow): PatternStats {
-  const expenses = txns.filter((t) => t.amount < 0);
+export function patternStats(txns: AnalyticsTx[], window: PeriodWindow): PatternStats {
+  const expenses = txns.filter((t) => t.amountPaise < 0);
   let weekdayDays = 0;
   let weekendDays = 0;
   for (let i = 0; i < window.days; i += 1) {
@@ -250,24 +172,24 @@ export function patternStats(txns: InsightTx[], window: PeriodWindow): PatternSt
   const byDay = new Map<string, number>();
   for (const t of expenses) {
     const dow = dayOfWeek(t.dateISO);
-    if (dow === 0 || dow === 6) weekendTotal += Math.abs(t.amount);
-    else weekdayTotal += Math.abs(t.amount);
-    byDay.set(t.dateISO, (byDay.get(t.dateISO) ?? 0) + Math.abs(t.amount));
+    if (dow === 0 || dow === 6) weekendTotal += Math.abs(t.amountPaise);
+    else weekdayTotal += Math.abs(t.amountPaise);
+    byDay.set(t.dateISO, (byDay.get(t.dateISO) ?? 0) + Math.abs(t.amountPaise));
   }
   let highestDay: PatternStats["highestDay"] = null;
-  for (const [dateISO, total] of byDay) {
-    if (!highestDay || total > highestDay.total) highestDay = { dateISO, total };
+  for (const [dateISO, totalPaise] of byDay) {
+    if (!highestDay || totalPaise > highestDay.totalPaise) highestDay = { dateISO, totalPaise };
   }
-  const largestExpense = expenses.reduce<InsightTx | null>(
-    (best, t) => (best === null || Math.abs(t.amount) > Math.abs(best.amount) ? t : best),
+  const largestExpense = expenses.reduce<AnalyticsTx | null>(
+    (best, t) => (best === null || Math.abs(t.amountPaise) > Math.abs(best.amountPaise) ? t : best),
     null,
   );
   const totalExpense = weekdayTotal + weekendTotal;
   return {
-    weekday: { total: weekdayTotal, days: weekdayDays, avgPerDay: weekdayDays ? Math.round(weekdayTotal / weekdayDays) : 0 },
-    weekend: { total: weekendTotal, days: weekendDays, avgPerDay: weekendDays ? Math.round(weekendTotal / weekendDays) : 0 },
+    weekday: { totalPaise: weekdayTotal, days: weekdayDays, avgPerDayPaise: weekdayDays ? Math.round(weekdayTotal / weekdayDays) : 0 },
+    weekend: { totalPaise: weekendTotal, days: weekendDays, avgPerDayPaise: weekendDays ? Math.round(weekendTotal / weekendDays) : 0 },
     highestDay,
-    avgDailyExpense: window.days ? Math.round(totalExpense / window.days) : 0,
+    avgDailyExpensePaise: window.days ? Math.round(totalExpense / window.days) : 0,
     largestExpense,
   };
 }
@@ -275,16 +197,16 @@ export function patternStats(txns: InsightTx[], window: PeriodWindow): PatternSt
 /* ── Trend buckets ──────────────────────────────────────────────────── */
 export interface TrendBucket {
   label: string;
-  income: number;
-  expense: number;
+  incomePaise: number;
+  expensePaise: number;
 }
 
-export function trendBuckets(txns: InsightTx[], period: InsightsPeriod, window: PeriodWindow): TrendBucket[] {
+export function trendBuckets(txns: AnalyticsTx[], period: InsightsPeriod, window: PeriodWindow): TrendBucket[] {
   const buckets: TrendBucket[] = [];
   const addDay = (iso: string, label: string) => {
     const dayTx = txns.filter((t) => t.dateISO === iso);
     const s = summarize(dayTx);
-    buckets.push({ label, income: s.income, expense: s.expense });
+    buckets.push({ label, incomePaise: s.incomePaise, expensePaise: s.expensePaise });
   };
 
   if (period === "week") {
@@ -300,7 +222,6 @@ export function trendBuckets(txns: InsightTx[], period: InsightsPeriod, window: 
       addDay(iso, d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }));
     }
   } else {
-    // Monthly buckets Jul → Dec (dataset span)
     const startMonth = window.start.slice(0, 7);
     const endMonth = window.end.slice(0, 7);
     let cursor = `${startMonth}-01`;
@@ -311,8 +232,8 @@ export function trendBuckets(txns: InsightTx[], period: InsightsPeriod, window: 
       const d = new Date(`${ym}-01T00:00:00Z`);
       buckets.push({
         label: d.toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" }),
-        income: s.income,
-        expense: s.expense,
+        incomePaise: s.incomePaise,
+        expensePaise: s.expensePaise,
       });
       const next = new Date(`${cursor}T00:00:00Z`);
       next.setUTCMonth(next.getUTCMonth() + 1);
@@ -332,6 +253,8 @@ export interface Observation {
   body: string;
 }
 
+const inr = (paise: number) => formatINR(paise / 100);
+
 export function buildObservations(args: {
   period: InsightsPeriod;
   current: PeriodSummary;
@@ -344,8 +267,7 @@ export function buildObservations(args: {
   const out: Observation[] = [];
   const periodName = period === "week" ? "week" : period === "month" ? "month" : "period";
 
-  // 1. Spending trend vs previous equivalent period
-  const expDelta = previous ? deltaPct(current.expense, previous.expense) : null;
+  const expDelta = previous ? deltaPct(current.expensePaise, previous.expensePaise) : null;
   if (expDelta !== null && previous) {
     out.push({
       kind: "trend",
@@ -356,25 +278,23 @@ export function buildObservations(args: {
           : expDelta < 0
             ? `Spending is down ${Math.abs(expDelta)}% from last ${periodName}`
             : `Spending is steady vs last ${periodName}`,
-      body: `${formatINR(current.expense)} spent, compared with ${formatINR(previous.expense)} in the previous ${periodName}.`,
+      body: `${inr(current.expensePaise)} spent, compared with ${inr(previous.expensePaise)} in the previous ${periodName}.`,
     });
   }
 
-  // 2. Largest category
   const top = breakdown[0];
   if (top) {
     out.push({
       kind: "category",
       tone: "info",
       title: `${categoryLabel(top.key)} leads your spending`,
-      body: `${formatINR(top.total)} — ${top.pct}% of all expenses this ${periodName}, across ${top.count} transactions.`,
+      body: `${inr(top.totalPaise)} — ${top.pct}% of all expenses this ${periodName}, across ${top.count} transactions.`,
     });
   }
 
-  // 3. Weekend vs weekday rhythm
   const { weekday, weekend } = patterns;
-  if (weekday.avgPerDay > 0 && weekend.avgPerDay > 0) {
-    const diff = Math.round(((weekend.avgPerDay - weekday.avgPerDay) / weekday.avgPerDay) * 100);
+  if (weekday.avgPerDayPaise > 0 && weekend.avgPerDayPaise > 0) {
+    const diff = Math.round(((weekend.avgPerDayPaise - weekday.avgPerDayPaise) / weekday.avgPerDayPaise) * 100);
     out.push({
       kind: "pattern",
       tone: diff > 15 ? "warn" : "info",
@@ -384,12 +304,11 @@ export function buildObservations(args: {
           : diff < 0
             ? `Weekdays run ${Math.abs(diff)}% heavier than weekends`
             : "Weekday and weekend spending are balanced",
-      body: `Weekend days average ${formatINR(weekend.avgPerDay)} vs ${formatINR(weekday.avgPerDay)} on weekdays.`,
+      body: `Weekend days average ${inr(weekend.avgPerDayPaise)} vs ${inr(weekday.avgPerDayPaise)} on weekdays.`,
     });
   }
 
-  // 4. Savings-rate movement
-  if (previous && current.income > 0) {
+  if (previous && current.incomePaise > 0) {
     const rateDelta = current.savingsRate - previous.savingsRate;
     out.push({
       kind: "savings",
@@ -400,30 +319,154 @@ export function buildObservations(args: {
           : rateDelta < 0
             ? `Savings rate eased to ${current.savingsRate}%`
             : `Savings rate steady at ${current.savingsRate}%`,
-      body: `You kept ${formatINR(current.net)} of ${formatINR(current.income)} earned (was ${previous.savingsRate}% last ${periodName}).`,
+      body: `You kept ${inr(current.netPaise)} of ${inr(current.incomePaise)} earned (was ${previous.savingsRate}% last ${periodName}).`,
     });
   }
 
-  // 5. Coverage (income vs expenses), only when data supports a claim
-  if (current.income > 0 && current.expense > 0) {
-    const cover = (current.income / current.expense).toFixed(1);
+  if (current.incomePaise > 0 && current.expensePaise > 0) {
+    const cover = (current.incomePaise / current.expensePaise).toFixed(1);
     out.push({
       kind: "coverage",
-      tone: current.net >= 0 ? "good" : "warn",
+      tone: current.netPaise >= 0 ? "good" : "warn",
       title: `Income covers spending ${cover}×`,
-      body: `Daily average spend is ${formatINR(patterns.avgDailyExpense)} across this ${periodName}.`,
+      body: `Daily average spend is ${inr(patterns.avgDailyExpensePaise)} across this ${periodName}.`,
     });
   }
 
   return out.slice(0, 4);
 }
 
-/** Display formatters (shared by charts and readouts). */
-export function formatCompactINR(value: number): string {
-  const abs = Math.abs(value);
+/** Compact paise formatter for chart axes (₹45k / ₹1.8L). */
+export function formatCompactINR(paise: number): string {
+  const abs = Math.abs(paise) / 100;
   if (abs >= 100000) return `₹${(abs / 100000).toFixed(1).replace(/\.0$/, "")}L`;
   if (abs >= 1000) return `₹${(abs / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-  return formatINR(value);
+  return formatINR(abs);
 }
 
-export type { ActivityTransaction };
+/* ── Journey (derived only from stored records) ─────────────────────── */
+export type JourneyKind = "start" | "month" | "lakh" | "goal" | "today";
+
+export interface JourneyItem {
+  dateISO: string;
+  kind: JourneyKind;
+  title: string;
+  body: string;
+}
+
+export interface JourneyGoalInput {
+  name: string;
+  targetPaise: number;
+  contributions: { dateISO: string; amountPaise: number }[];
+}
+
+/**
+ * Builds the You journey timeline purely from stored records dated on or
+ * before today. Returns [] when there is genuinely nothing to show —
+ * milestones are never invented.
+ */
+/** Distinct calendar months (yyyy-mm) containing at least one transaction or contribution. */
+export function activeMonths(txns: AnalyticsTx[], extraDates: string[] = []): number {
+  const months = new Set<string>();
+  for (const t of txns) months.add(t.dateISO.slice(0, 7));
+  for (const d of extraDates) months.add(d.slice(0, 7));
+  return months.size;
+}
+
+export function buildJourney(
+  txns: AnalyticsTx[],
+  goals: JourneyGoalInput[],
+  endISO: string = todayISO(),
+): JourneyItem[] {
+  const visible = txns.filter((t) => t.dateISO <= endISO).sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+  const visibleGoals = goals
+    .map((g) => ({
+      ...g,
+      savedPaise: g.contributions.reduce((s, c) => s + c.amountPaise, 0),
+      contributions: g.contributions.filter((c) => c.dateISO <= endISO),
+    }))
+    .filter((g) => g.contributions.length > 0 || g.savedPaise > 0);
+
+  if (visible.length === 0 && visibleGoals.length === 0) return [];
+
+  const items: JourneyItem[] = [];
+  const monthLabel = (iso: string) =>
+    new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+
+  const goalDates = visibleGoals.flatMap((g) => g.contributions.map((c) => c.dateISO));
+  const startISO =
+    visible.length && goalDates.length
+      ? visible[0].dateISO < goalDates.sort()[0]
+        ? visible[0].dateISO
+        : goalDates[0]
+      : visible[0]?.dateISO ?? goalDates.sort()[0];
+  items.push({
+    dateISO: startISO,
+    kind: "start",
+    title: "Tracking began",
+    body: `Your CashDrift journey started in ${monthLabel(startISO)}.`,
+  });
+
+  // First calendar month with positive net savings.
+  const byMonth = new Map<string, AnalyticsTx[]>();
+  for (const tx of visible) {
+    const ym = tx.dateISO.slice(0, 7);
+    const list = byMonth.get(ym) ?? [];
+    list.push(tx);
+    byMonth.set(ym, list);
+  }
+  for (const [ym, list] of byMonth) {
+    const net = summarize(list).netPaise;
+    if (net > 0) {
+      items.push({
+        // Dated at the month's first actual transaction (not the 1st),
+        // so it can never sort before records that happened earlier.
+        dateISO: list[0].dateISO,
+        kind: "month",
+        title: "First positive-saving month",
+        body: `You saved ${inr(net)} net in ${monthLabel(`${ym}-01`)}.`,
+      });
+      break;
+    }
+  }
+
+  // First date cumulative net savings crossed ₹1,00,000.
+  let cumulative = 0;
+  for (const tx of visible) {
+    cumulative += tx.amountPaise;
+    if (cumulative >= 10000000) {
+      items.push({
+        dateISO: tx.dateISO,
+        kind: "lakh",
+        title: "₹1 lakh net saved",
+        body: "Cumulative savings crossed ₹1,00,000 for the first time.",
+      });
+      break;
+    }
+  }
+
+  for (const goal of visibleGoals) {
+    const saved = goal.contributions.reduce((s, c) => s + c.amountPaise, 0);
+    if (goal.targetPaise > 0 && saved >= goal.targetPaise) {
+      const lastDate = goal.contributions.reduce((max, c) => (c.dateISO > max ? c.dateISO : max), "");
+      if (lastDate) {
+        items.push({
+          dateISO: lastDate,
+          kind: "goal",
+          title: `“${goal.name}” completed`,
+          body: `${inr(goal.targetPaise)} goal fully funded.`,
+        });
+      }
+    }
+  }
+
+  const totalNet = summarize(visible).netPaise;
+  items.push({
+    dateISO: endISO,
+    kind: "today",
+    title: "Today",
+    body: `${totalNet < 0 ? `−${inr(Math.abs(totalNet))}` : inr(totalNet)} net saved across the tracked period.`,
+  });
+
+  return items.sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+}
