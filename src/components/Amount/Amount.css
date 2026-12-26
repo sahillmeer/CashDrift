@@ -1,0 +1,88 @@
+.cd-amount {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+}
+
+.cd-amount__main {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-display);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.08;
+}
+
+.cd-amount__currency {
+  font-weight: var(--weight-semibold);
+  opacity: 0.82;
+  margin-right: 0.08em;
+}
+
+.cd-amount__sign {
+  margin-right: 0.06em;
+}
+
+/* Sizes */
+.cd-amount--sm .cd-amount__main {
+  font-size: var(--text-title-sm);
+}
+
+.cd-amount--md .cd-amount__main {
+  font-size: var(--text-title-lg);
+}
+
+.cd-amount--lg .cd-amount__main {
+  font-size: var(--text-headline-lg);
+  letter-spacing: var(--tracking-tightest);
+}
+
+.cd-amount--hero .cd-amount__main {
+  font-size: var(--text-display-lg);
+  font-weight: var(--weight-extrabold);
+  letter-spacing: var(--tracking-tightest);
+  line-height: 1.02;
+}
+
+.cd-amount--hero .cd-amount__currency {
+  font-size: 0.62em;
+  vertical-align: super;
+  margin-right: 0.12em;
+  opacity: 0.88;
+}
+
+/* Tones */
+.cd-amount--default .cd-amount__main {
+  color: var(--ink-primary);
+}
+
+.cd-amount--muted .cd-amount__main {
+  color: var(--ink-secondary);
+}
+
+.cd-amount--positive .cd-amount__main {
+  color: var(--status-positive);
+}
+
+.cd-amount--expense .cd-amount__main {
+  color: var(--ink-primary);
+}
+
+.cd-amount--hero .cd-amount__main {
+  color: var(--hero-ink);
+}
+
+/* Time-Cost subtitle */
+.cd-amount__time {
+  font-family: var(--font-sans);
+  font-size: var(--text-label-md);
+  font-weight: var(--weight-medium);
+  color: var(--ink-muted);
+  letter-spacing: 0;
+}
+
+.cd-amount--hero .cd-amount__time {
+  color: var(--hero-ink-muted);
+  font-size: var(--text-body-sm);
+}

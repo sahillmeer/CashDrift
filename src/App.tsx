@@ -1,165 +1,136 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { NAV_ITEMS, type TabId } from "./app/navigation";
-import { ActivityScreen } from "./screens/ActivityScreen";
-import { GoalsScreen } from "./screens/GoalsScreen";
-import { HomeScreen } from "./screens/HomeScreen";
-import { InsightsScreen } from "./screens/InsightsScreen";
-import { StudioScreen } from "./screens/StudioScreen";
-import { YouScreen } from "./screens/YouScreen";
-import { ErrorBoundary } from "./ui/ErrorBoundary";
-import { useTheme } from "./theme/ThemeProvider";
-import { repositories } from "./db/repositories";
-import { createSampleLifecycle } from "./db/seed";
+import { lazy, Suspense, useEffect, useRef } from 'react';
+import { ThemeProvider, useTheme } from './theme/ThemeContext';
+import { FinanceProvider, useFinance } from './state/FinanceContext';
+import { RouterProvider, useRouter } from './navigation/RouterContext';
+import { IS_DEV, isPrimaryRoute } from './navigation/routes';
+import { exitAndroidApp, registerAndroidBackHandler } from './native/androidBridge';
+import { StartupSplash } from './components/StartupSplash/StartupSplash';
+import { AppShell } from './shell/AppShell';
+import { QuickAddSheet } from './shell/QuickAddSheet';
+import { OnboardingFlow } from './onboarding/OnboardingFlow';
+import { CustomizationStudioScreen } from './studio/CustomizationStudioScreen';
+import { RecurringBillsScreen } from './bills/RecurringBillsScreen';
+import { CategoriesScreen } from './categories/CategoriesScreen';
+import { RemindersScreen } from './reminders/RemindersScreen';
+import { consumePendingSharedScreenshot, listenForSharedScreenshots } from './native/smartCapture';
+import { consumePendingReminderTap, listenForReminderTaps } from './native/reminders';
 
-export default function App() {
-  const { prefs } = useTheme();
-  const [tab, setTab] = useState<TabId>("home");
-  const [studioOpen, setStudioOpen] = useState(false);
-  const [dataReady, setDataReady] = useState(false);
-  const [dbError, setDbError] = useState<string | null>(null);
-  const [dbRetryEpoch, setDbRetryEpoch] = useState(0);
+const DevDesignSystemPreview = IS_DEV
+  ? lazy(() =>
+      import('./preview/DesignSystemPreview').then((m) => ({
+        default: m.DesignSystemPreview,
+      }))
+    )
+  : null;
 
-  // Sample lifecycle: operations are serialized through a queue so rapid
-  // ON/OFF/ON toggling always ends in the last-requested state, and only
-  // ever touches source:"sample" rows. Screens stay in their loading
-  // state until the queue settles for the current preference.
-  const lifecycleRef = useRef<ReturnType<typeof createSampleLifecycle> | null>(null);
-  if (lifecycleRef.current === null) {
-    lifecycleRef.current = createSampleLifecycle(repositories);
+function RootSwitch() {
+  const { route, navigate, quickAddOpen, openQuickAdd, closeQuickAdd, lastPrimaryRoute } = useRouter();
+  const { ready, onboardingComplete, profile } = useFinance();
+  const { customizationReady } = useTheme();
+  const appliedStartRouteRef = useRef(false);
+
+  const appReady = ready && customizationReady;
+
+  // Android hardware back button handling (Capacitor App plugin; no-op on web)
+  useEffect(() => {
+    return registerAndroidBackHandler(() => {
+      if (quickAddOpen) {
+        closeQuickAdd();
+        return;
+      }
+      if (!isPrimaryRoute(route)) {
+        navigate(lastPrimaryRoute, { replace: true });
+        return;
+      }
+      if (window.history.length > 1) {
+        window.history.back();
+        return;
+      }
+      void exitAndroidApp();
+    });
+  }, [quickAddOpen, closeQuickAdd, route, lastPrimaryRoute, navigate]);
+
+  // Auto-open Quick Add -> Scan screenshot when a screenshot is shared to CashDrift
+  useEffect(() => {
+    if (!appReady || !onboardingComplete) return;
+    void consumePendingSharedScreenshot().then((res) => {
+      if (res.status === 'ok' || res.status === 'unsupported' || res.status === 'too-large' || res.status === 'error') {
+        window.dispatchEvent(new CustomEvent('cashdrift:smart-capture-shared', { detail: res }));
+        openQuickAdd('screenshot');
+      }
+    });
+    return listenForSharedScreenshots((res) => {
+      window.dispatchEvent(new CustomEvent('cashdrift:smart-capture-shared', { detail: res }));
+      openQuickAdd('screenshot');
+    });
+  }, [appReady, onboardingComplete, openQuickAdd]);
+
+  // Handle notification tap deep-links (opens linked bill or Reminders screen)
+  useEffect(() => {
+    if (!appReady || !onboardingComplete) return;
+    void consumePendingReminderTap().then((tap) => {
+      if (tap) navigate(tap.route);
+    });
+    return listenForReminderTaps((tap) => {
+      navigate(tap.route);
+    });
+  }, [appReady, onboardingComplete, navigate]);
+
+  // Honor preferred first screen ONLY on initial launch with no explicit route hash
+  useEffect(() => {
+    if (!appReady || !onboardingComplete || appliedStartRouteRef.current) return;
+    appliedStartRouteRef.current = true;
+    const rawHash = window.location.hash;
+    const isDefaultLaunch = !rawHash || rawHash === '#' || rawHash === '#/' || rawHash === '#/home';
+    const pref = profile.defaultStartRoute;
+    if (isDefaultLaunch && pref && pref !== 'home') {
+      navigate(pref, { replace: true });
+    }
+  }, [appReady, onboardingComplete, profile.defaultStartRoute, navigate]);
+
+  let content: JSX.Element | null = null;
+
+  if (IS_DEV && DevDesignSystemPreview && route === 'design-system') {
+    content = (
+      <Suspense fallback={null}>
+        <DevDesignSystemPreview />
+      </Suspense>
+    );
+  } else if (appReady) {
+    if (!onboardingComplete) {
+      content = <OnboardingFlow />;
+    } else if (route === 'studio') {
+      content = <CustomizationStudioScreen />;
+    } else if (route === 'bills') {
+      content = <RecurringBillsScreen />;
+    } else if (route === 'categories') {
+      content = <CategoriesScreen />;
+    } else if (route === 'reminders') {
+      content = <RemindersScreen />;
+    } else {
+      content = <AppShell />;
+    }
   }
 
-  useEffect(() => {
-    let cancelled = false;
-    setDataReady(false);
-    lifecycleRef.current!.sync(prefs.sampleData).then(
-      () => {
-        if (!cancelled) {
-          setDbError(null);
-          setDataReady(true);
-        }
-      },
-      (err: unknown) => {
-        if (!cancelled) {
-          setDbError(err instanceof Error ? err.message : "Sample data could not be prepared.");
-          setDataReady(true);
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.sampleData, dbRetryEpoch]);
-  const scrollByTab = useRef<Partial<Record<TabId, number>>>({});
-  const panelRefs = useRef<Partial<Record<TabId, HTMLDivElement | null>>>({});
-  const previousTab = useRef<TabId>("home");
-
-  // Push a history entry while Studio is open so the Android/system back
-  // gesture closes Studio instead of leaving the app.
-  useEffect(() => {
-    if (!studioOpen) return;
-    history.pushState({ studio: true }, "");
-    const onPop = () => setStudioOpen(false);
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, [studioOpen]);
-
-  const closeStudio = () => {
-    // Triggers the popstate handler above, which flips studioOpen off.
-    history.back();
-  };
-
-  const switchTab = (next: TabId) => {
-    if (next === tab) return;
-    const outgoing = panelRefs.current[tab];
-    if (outgoing) scrollByTab.current[tab] = outgoing.scrollTop;
-    setTab(next);
-  };
-
-  // Restore the destination panel's scroll position after a tab switch.
-  // Each tab panel is its own scroll container (see shell.css).
-  useLayoutEffect(() => {
-    const prev = previousTab.current;
-    if (prev !== tab) {
-      const outgoing = panelRefs.current[prev];
-      if (outgoing) scrollByTab.current[prev] = outgoing.scrollTop;
-      previousTab.current = tab;
-    }
-    const incoming = panelRefs.current[tab];
-    if (incoming) incoming.scrollTop = scrollByTab.current[tab] ?? 0;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
-
   return (
-    <div className={`app-shell${studioOpen ? " has-studio" : ""}`}>
-      {dbError && (
-        <div className="db-banner app-db-banner" role="alert">
-          <span>Local database: {dbError}</span>
-          <button type="button" className="db-banner-btn" onClick={() => setDbRetryEpoch((n) => n + 1)}>
-            Retry
-          </button>
-        </div>
-      )}
-
-      <div className="aurora" aria-hidden="true">
-        <span className="blob blob-1" />
-        <span className="blob blob-2" />
-        <span className="blob blob-3" />
-      </div>
-
-      {/* Keep-alive panels: inactive destinations stay mounted (hidden)
-          so their state (mock edits, filters, scroll) survives tab
-          switches AND excursions into Studio. */}
-      <div className="tab-panel" hidden={studioOpen || tab !== "home"} ref={(el) => { panelRefs.current.home = el; }}>
-        <ErrorBoundary label="Home">
-          <HomeScreen sampleData={prefs.sampleData} ready={dataReady} />
-        </ErrorBoundary>
-      </div>
-      <div className="tab-panel" hidden={studioOpen || tab !== "activity"} ref={(el) => { panelRefs.current.activity = el; }}>
-        <ErrorBoundary label="Activity">
-          <ActivityScreen sampleData={prefs.sampleData} ready={dataReady} />
-        </ErrorBoundary>
-      </div>
-      <div className="tab-panel" hidden={studioOpen || tab !== "goals"} ref={(el) => { panelRefs.current.goals = el; }}>
-        <ErrorBoundary label="Goals">
-          <GoalsScreen sampleData={prefs.sampleData} ready={dataReady} />
-        </ErrorBoundary>
-      </div>
-      <div className="tab-panel" hidden={studioOpen || tab !== "insights"} ref={(el) => { panelRefs.current.insights = el; }}>
-        <ErrorBoundary label="Insights">
-          <InsightsScreen sampleData={prefs.sampleData} ready={dataReady} />
-        </ErrorBoundary>
-      </div>
-      <div className="tab-panel" hidden={studioOpen || tab !== "you"} ref={(el) => { panelRefs.current.you = el; }}>
-        <ErrorBoundary label="You">
-          <YouScreen onOpenStudio={() => setStudioOpen(true)} sampleData={prefs.sampleData} ready={dataReady} />
-        </ErrorBoundary>
-      </div>
-
-      {studioOpen && (
-        <ErrorBoundary label="CashDrift Studio">
-          <StudioScreen onClose={closeStudio} />
-        </ErrorBoundary>
-      )}
-
-      {!studioOpen && (
-        <nav className="bottom-nav" aria-label="Primary">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              className={`nav-item${tab === id ? " is-active" : ""}`}
-              aria-current={tab === id ? "page" : undefined}
-              onClick={() => switchTab(id)}
-            >
-              <span className="nav-indicator">
-                <Icon size={22} />
-              </span>
-              <span className="nav-label">{label}</span>
-            </button>
-          ))}
-        </nav>
-      )}
-    </div>
+    <>
+      {content}
+      {appReady && onboardingComplete && route !== 'design-system' ? <QuickAddSheet /> : null}
+      {!appReady ? <StartupSplash /> : null}
+    </>
   );
 }
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <FinanceProvider>
+        <RouterProvider>
+          <RootSwitch />
+        </RouterProvider>
+      </FinanceProvider>
+    </ThemeProvider>
+  );
+}
+
+export default App;

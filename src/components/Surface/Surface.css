@@ -1,0 +1,87 @@
+.cd-surface {
+  position: relative;
+  color: var(--ink-primary);
+  transition: background-color var(--duration-normal) var(--ease-standard),
+    border-color var(--duration-normal) var(--ease-standard),
+    box-shadow var(--duration-normal) var(--ease-standard);
+}
+
+.cd-surface.is-padded {
+  padding: var(--density-pad-card);
+}
+
+.cd-surface.is-bordered {
+  border: 1px solid var(--outline-subtle);
+}
+
+/* Subtle top specular line in dark mode even on flat cards */
+.cd-surface--lowest,
+.cd-surface--low,
+.cd-surface--container,
+.cd-surface--high {
+  box-shadow: var(--shadow-0);
+}
+
+/* Levels */
+.cd-surface--lowest {
+  background-color: var(--surface-lowest);
+}
+
+.cd-surface--low {
+  background-color: var(--surface-low);
+}
+
+.cd-surface--container {
+  background-color: var(--surface-container);
+}
+
+.cd-surface--high {
+  background-color: var(--surface-high);
+}
+
+.cd-surface--hero {
+  background: var(--gradient-hero-highlight), var(--gradient-hero);
+  color: var(--hero-ink);
+  box-shadow: var(--shadow-hero);
+  overflow: hidden;
+}
+
+/* Elevation */
+.cd-surface--elev-0 {
+  box-shadow: var(--shadow-0);
+}
+
+.cd-surface--elev-1 {
+  box-shadow: var(--shadow-1);
+}
+
+.cd-surface--elev-2 {
+  box-shadow: var(--shadow-2);
+}
+
+.cd-surface--elev-3 {
+  box-shadow: var(--shadow-3);
+}
+
+.cd-surface--hero.cd-surface--elev-0,
+.cd-surface--hero.cd-surface--elev-1,
+.cd-surface--hero.cd-surface--elev-2 {
+  box-shadow: var(--shadow-hero);
+}
+
+/* Radii */
+.cd-surface--radius-md {
+  border-radius: var(--radius-md);
+}
+
+.cd-surface--radius-lg {
+  border-radius: var(--radius-lg);
+}
+
+.cd-surface--radius-xl {
+  border-radius: var(--radius-xl);
+}
+
+.cd-surface--radius-hero {
+  border-radius: var(--radius-hero-expressive);
+}

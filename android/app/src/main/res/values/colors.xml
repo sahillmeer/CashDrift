@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cd_splash_bg">#F5F3FA</color>
+    <color name="cd_brand_indigo">#3D389B</color>
+    <color name="cd_brand_mid">#4E48B9</color>
+    <color name="cd_brand_teal">#0E707A</color>
+</resources>

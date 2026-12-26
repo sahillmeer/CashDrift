@@ -1,729 +1,573 @@
-import { useEffect, useMemo, useState } from "react";
-import { Check, Pencil, Plus, Trash2, Trophy } from "lucide-react";
+import { useState, type FormEvent } from 'react';
 import {
-  GOAL_ICON_IDS,
-  GOAL_ICON_OPTIONS,
-  formatINR,
-  goalCompleted,
-  goalPct,
-  goalSaved,
-  type GoalItem,
-  type GoalViz,
-} from "../data/mock";
-import { useGoals, type GoalDraft } from "../hooks/useFinancialData";
-import { textVariant, type CategoryKey } from "../theme/themes";
-import { useTheme } from "../theme/ThemeProvider";
-import { BottomSheet } from "../ui/BottomSheet";
+  CheckCircle2,
+  History,
+  IndianRupee,
+  Pencil,
+  Plus,
+  Target,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
+import {
+  BottomSheet,
+  Button,
+  CircularProgress,
+  IconButton,
+  LinearProgress,
+  Surface,
+  TextField,
+} from '@/components';
+import { computeGoalStats } from '@/finance/goals';
+import type { GoalContribution, GoalRecord } from '@/finance/models';
+import { asPaise, formatPaise, parseRupeeInputToPaise } from '@/finance/money';
+import { useFinance } from '@/state/FinanceContext';
+import { useTheme } from '@/theme/ThemeContext';
 
-const COLOR_OPTIONS: { key: CategoryKey; label: string }[] = [
-  { key: "home", label: "Violet" },
-  { key: "leisure", label: "Teal" },
-  { key: "food", label: "Amber" },
-  { key: "transport", label: "Azure" },
-  { key: "shopping", label: "Rose" },
-  { key: "income", label: "Mint" },
-];
-
-const VIZ_OPTIONS: { id: GoalViz; label: string }[] = [
-  { id: "segments", label: "Segments" },
-  { id: "bar", label: "Gradient bar" },
-  { id: "ring", label: "Ring" },
-  { id: "dots", label: "Milestone dots" },
-];
-
-const MILESTONES = [25, 50, 75, 100] as const;
-
-function fmtDate(iso: string): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
-
-/* ── Progress visualisations (one per style) ────────────────────────── */
-function GoalVizView({ goal, color, large = false }: { goal: GoalItem; color: string; large?: boolean }) {
-  const pct = goalPct(goal);
-  const filled = Math.round(pct / 10);
-
-  if (goal.viz === "ring") {
-    const r = large ? 54 : 30;
-    const c = 2 * Math.PI * r;
-    const size = large ? 132 : 72;
-    return (
-      <div className="viz-ring-wrap" style={{ width: size, height: size }} aria-hidden="true">
-        <svg viewBox={`0 0 ${size} ${size}`} className="viz-ring">
-          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-container)" strokeWidth={large ? 12 : 8} />
-          <circle
-            cx={size / 2} cy={size / 2} r={r} fill="none"
-            stroke={color} strokeWidth={large ? 12 : 8} strokeLinecap="round"
-            strokeDasharray={`${(pct / 100) * c} ${c}`}
-            transform={`rotate(-90 ${size / 2} ${size / 2})`}
-            className="viz-ring-progress"
-          />
-        </svg>
-        <span className="viz-ring-pct" style={{ color }}>{pct}%</span>
-      </div>
-    );
-  }
-
-  if (goal.viz === "dots") {
-    return (
-      <div className="viz-dots" aria-hidden="true">
-        <span className="viz-dots-track" />
-        <span className="viz-dots-fill" style={{ width: `${pct}%`, background: color }} />
-        {MILESTONES.map((m) => (
-          <span
-            key={m}
-            className={`viz-dot${pct >= m ? " is-hit" : ""}`}
-            style={{ left: `${m}%`, ...(pct >= m ? { background: color, borderColor: color } : {}) }}
-          >
-            {pct >= m ? <Check size={12} /> : null}
-          </span>
-        ))}
-      </div>
-    );
-  }
-
-  if (goal.viz === "bar") {
-    return (
-      <div className="bar bar-goal" aria-hidden="true">
-        <span
-          className="bar-fill bar-fill-goal"
-          style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${color}, var(--accent-amber))` }}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div className="segments segments-goal" aria-hidden="true">
-      {Array.from({ length: 10 }).map((_, i) => (
-        <span key={i} className={i < filled ? "seg seg-on-goal" : "seg"} style={i < filled ? { background: color } : undefined} />
-      ))}
-    </div>
-  );
-}
-
-/* ── Goal card ──────────────────────────────────────────────────────── */
-function GoalCard({ goal, onOpen }: { goal: GoalItem; onOpen: () => void }) {
-  const { theme, prefs } = useTheme();
-  const color = theme.categories[goal.colorKey];
-  const saved = goalSaved(goal);
-  const pct = goalPct(goal);
-  const completed = goalCompleted(goal);
-  const Icon = goal.icon;
-  const remaining = Math.max(goal.targetAmount - saved, 0);
-
-  return (
-    <button
-      type="button"
-      className={`goal-card${completed ? " is-completed" : ""} goal-card--${goal.viz}`}
-      onClick={onOpen}
-      aria-label={`${goal.name}, ${pct} percent complete`}
-    >
-      <span className="goal-card-icon" style={{ background: color }}>
-        {completed ? <Trophy size={22} /> : <Icon size={22} />}
-      </span>
-      <span className="goal-card-body">
-        <span className="goal-card-head">
-          <strong>{goal.name}</strong>
-          {completed ? (
-            <span className="goal-done-chip"><Check size={12} /> Completed</span>
-          ) : goal.targetDate ? (
-            <span className="goal-date-chip">{fmtDate(goal.targetDate)}</span>
-          ) : null}
-        </span>
-        <span className="goal-amounts">
-          <strong>{formatINR(saved)}</strong>
-          <small>of {formatINR(goal.targetAmount)}{completed ? "" : ` · ${formatINR(remaining)} to go`}</small>
-        </span>
-        <span className="goal-viz-row">
-          <GoalVizView goal={goal} color={color} />
-          {goal.viz !== "ring" && (
-            <span className="goal-pct" style={{ color: textVariant(color, theme.modes[prefs.mode].surface) }}>{pct}%</span>
-          )}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/* ── Create / edit goal form ────────────────────────────────────────── */
-function GoalFormSheet({
-  mode,
-  initial,
-  onClose,
-  onCreate,
-  onSave,
-}: {
-  mode: "create" | "edit";
-  initial?: GoalItem;
-  onClose: () => void;
-  onCreate: (draft: GoalDraft) => Promise<void>;
-  onSave: (id: string, draft: GoalDraft) => Promise<void>;
-}) {
-  const { theme } = useTheme();
-  const [name, setName] = useState(initial?.name ?? "");
-  const [targetStr, setTargetStr] = useState(initial ? String(initial.targetAmount) : "");
-  const [dateStr, setDateStr] = useState(initial?.targetDate ?? "");
-  const [iconIdx, setIconIdx] = useState(() =>
-    initial ? Math.max(0, GOAL_ICON_OPTIONS.findIndex((o) => o.icon === initial.icon)) : 0,
-  );
-  const [colorKey, setColorKey] = useState<CategoryKey>(initial?.colorKey ?? "home");
-  const [viz, setViz] = useState<GoalViz>(initial?.viz ?? "bar");
-
-  const targetValue = parseInt(targetStr.replace(/[^0-9]/g, ""), 10);
-  const valid = name.trim().length > 0 && Number.isFinite(targetValue) && targetValue > 0;
-
-  const handleSubmit = async () => {
-    if (!valid) return;
-    const draft: GoalDraft = {
-      name: name.trim(),
-      targetAmount: targetValue,
-      targetDate: dateStr || undefined,
-      iconId: GOAL_ICON_IDS[iconIdx],
-      colorKey,
-      viz,
-    };
-    try {
-      if (mode === "create") await onCreate(draft);
-      else if (initial) await onSave(initial.id, draft);
-      onClose();
-    } catch {
-      // Stay in the form; the screen surfaces the persistence error.
-    }
-  };
-
-  return (
-    <BottomSheet open onClose={onClose} label={mode === "create" ? "Create goal" : "Edit goal"}>
-      <h2 className="sheet-title">{mode === "create" ? "New goal" : "Edit goal"}</h2>
-      <div className="edit-form">
-        <label className="field">
-          <span>Goal name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Europe trip" />
-        </label>
-        <label className="field">
-          <span>Target amount (₹)</span>
-          <input value={targetStr} onChange={(e) => setTargetStr(e.target.value)} inputMode="numeric" placeholder="100000" />
-        </label>
-        <label className="field">
-          <span>Target date (optional)</span>
-          <input type="date" value={dateStr} onChange={(e) => setDateStr(e.target.value)} />
-        </label>
-        <div className="field">
-          <span>Icon</span>
-          <div className="icon-picker">
-            {GOAL_ICON_OPTIONS.map((opt, i) => {
-              const Icon = opt.icon;
-              return (
-                <button
-                  key={opt.label}
-                  type="button"
-                  className={`icon-pick${iconIdx === i ? " is-active" : ""}`}
-                  aria-label={opt.label}
-                  aria-pressed={iconIdx === i}
-                  onClick={() => setIconIdx(i)}
-                >
-                  <Icon size={20} />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="field">
-          <span>Colour</span>
-          <div className="color-picker">
-            {COLOR_OPTIONS.map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                className={`color-pick${colorKey === opt.key ? " is-active" : ""}`}
-                aria-label={opt.label}
-                aria-pressed={colorKey === opt.key}
-                onClick={() => setColorKey(opt.key)}
-                style={{ background: theme.categories[opt.key] }}
-              >
-                {colorKey === opt.key && <Check size={16} />}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="field">
-          <span>Progress style</span>
-          <div className="chip-wrap">
-            {VIZ_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={`chip${viz === opt.id ? " is-active" : ""}`}
-                aria-pressed={viz === opt.id}
-                onClick={() => setViz(opt.id)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="sheet-actions">
-          <button type="button" className="m3-btn m3-btn-tonal" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="m3-btn m3-btn-filled" disabled={!valid} onClick={() => void handleSubmit()}>
-            {mode === "create" ? "Create goal" : "Save changes"}
-          </button>
-        </div>
-        <p className="edit-note">Prototype only — goals live in memory and are not saved.</p>
-      </div>
-    </BottomSheet>
-  );
-}
-
-/* ── Goal detail sheet ──────────────────────────────────────────────── */
-function GoalDetailSheet({
-  goal,
-  onClose,
-  onContribute,
-  onMarkComplete,
-  onEdit,
-  onDelete,
-  onUpdateContribution,
-  onDeleteContribution,
-}: {
-  goal: GoalItem;
-  onClose: () => void;
-  onContribute: (goalId: string, amount: number, note: string) => Promise<void>;
-  onMarkComplete: (goalId: string) => Promise<void>;
-  onEdit: () => void;
-  onDelete: (goalId: string) => Promise<void>;
-  onUpdateContribution: (id: string, amount: number, note: string) => Promise<void>;
-  onDeleteContribution: (id: string) => Promise<void>;
-}) {
-  const { theme, prefs } = useTheme();
-  const color = theme.categories[goal.colorKey];
-  const saved = goalSaved(goal);
-  const pct = goalPct(goal);
-  const completed = goalCompleted(goal);
-  const remaining = Math.max(goal.targetAmount - saved, 0);
-  const Icon = goal.icon;
-
-  const [adding, setAdding] = useState(false);
-  const [amountStr, setAmountStr] = useState("");
-  const [noteStr, setNoteStr] = useState("");
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [editingContribId, setEditingContribId] = useState<string | null>(null);
-  const [editAmountStr, setEditAmountStr] = useState("");
-  const [editNoteStr, setEditNoteStr] = useState("");
-  const [confirmingContribId, setConfirmingContribId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setAdding(false);
-    setAmountStr("");
-    setNoteStr("");
-    setConfirmingDelete(false);
-    setEditingContribId(null);
-    setConfirmingContribId(null);
-  }, [goal.id]);
-
-  const amountValue = parseInt(amountStr.replace(/[^0-9]/g, ""), 10);
-  const amountValid = Number.isFinite(amountValue) && amountValue > 0;
-
-  const history = [...goal.contributions].sort((a, b) => b.dateISO.localeCompare(a.dateISO));
-
-  return (
-    <BottomSheet open onClose={onClose} label={`Goal details: ${goal.name}`}>
-      <div className="detail-head">
-        <span className="detail-icon" style={{ background: `${color}22`, color }}>
-          <Icon size={26} />
-        </span>
-        <h2 className="detail-name">{goal.name}</h2>
-        {completed && (
-          <span className="goal-done-chip detail-done-chip"><Trophy size={13} /> Completed</span>
-        )}
-      </div>
-
-      <div className="goal-hero-viz">
-        <GoalVizView goal={goal} color={color} large />
-        <div className="goal-hero-amounts">
-          <p className="goal-hero-saved" style={{ color: textVariant(color, theme.modes[prefs.mode].surfaceLow, 3) }}>{formatINR(saved)}</p>
-          <p className="goal-hero-target">of {formatINR(goal.targetAmount)} target</p>
-          <p className="goal-hero-remaining">
-            {completed ? "Fully funded — beautifully done." : `${formatINR(remaining)} to go`}
-          </p>
-          {goal.targetDate && <p className="goal-hero-date">By {fmtDate(goal.targetDate)}</p>}
-        </div>
-      </div>
-
-      {/* Milestones */}
-      <div className="milestones" aria-label="Milestones">
-        <span className="milestones-track" />
-        <span className="milestones-fill" style={{ width: `${pct}%`, background: color }} />
-        {MILESTONES.map((m) => (
-          <span key={m} className="milestone" style={{ left: `${m}%` }}>
-            <span
-              className={`milestone-node${pct >= m ? " is-hit" : ""}`}
-              style={pct >= m ? { background: color, borderColor: color } : undefined}
-            >
-              {pct >= m ? <Check size={13} /> : null}
-            </span>
-            <span className="milestone-label">{m === 100 ? "Done" : `${m}%`}</span>
-          </span>
-        ))}
-      </div>
-
-      {/* Contribution history */}
-      <h3 className="detail-section-title">Contributions</h3>
-      {history.length === 0 ? (
-        <p className="goal-empty-note">No contributions yet — the first step is the hardest and the most rewarding.</p>
-      ) : (
-        <ul className="contrib-list">
-          {history.map((c) => {
-            const editValue = parseInt(editAmountStr.replace(/[^0-9]/g, ""), 10);
-            const editValid = Number.isFinite(editValue) && editValue > 0;
-            if (editingContribId === c.id) {
-              return (
-                <li key={c.id} className="contrib-edit-row">
-                  <label className="field contrib-edit-amount">
-                    <span>Amount (₹)</span>
-                    <input value={editAmountStr} onChange={(e) => setEditAmountStr(e.target.value)} inputMode="numeric" autoFocus />
-                  </label>
-                  <label className="field contrib-edit-note">
-                    <span>Note</span>
-                    <input value={editNoteStr} onChange={(e) => setEditNoteStr(e.target.value)} />
-                  </label>
-                  <span className="contrib-edit-actions">
-                    <button type="button" className="m3-btn m3-btn-tonal m3-btn-small" onClick={() => setEditingContribId(null)}>
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      className="m3-btn m3-btn-filled m3-btn-small"
-                      disabled={!editValid}
-                      onClick={() => {
-                        void onUpdateContribution(c.id, editValue, editNoteStr.trim()).then(() => {
-                          setEditingContribId(null);
-                        });
-                      }}
-                    >
-                      Save
-                    </button>
-                  </span>
-                </li>
-              );
-            }
-            if (confirmingContribId === c.id) {
-              return (
-                <li key={c.id} className="contrib-row contrib-confirm-row">
-                  <span className="contrib-main">
-                    <strong>Delete this contribution?</strong>
-                    <small>{c.note || "Contribution"} · {fmtDate(c.dateISO)}</small>
-                  </span>
-                  <span className="contrib-edit-actions">
-                    <button type="button" className="m3-btn m3-btn-tonal m3-btn-small" onClick={() => setConfirmingContribId(null)}>
-                      Keep
-                    </button>
-                    <button
-                      type="button"
-                      className="m3-btn m3-btn-danger m3-btn-small"
-                      onClick={() => {
-                        void onDeleteContribution(c.id).then(() => setConfirmingContribId(null));
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </span>
-                </li>
-              );
-            }
-            return (
-              <li key={c.id} className="contrib-row">
-                <span className="contrib-main">
-                  <strong>{c.note || "Contribution"}</strong>
-                  <small>{fmtDate(c.dateISO)}</small>
-                </span>
-                <span className="contrib-amount" style={{ color: textVariant(color, theme.modes[prefs.mode].surface) }}>+{formatINR(c.amount)}</span>
-                <span className="contrib-actions">
-                  <button
-                    type="button"
-                    className="contrib-icon-btn"
-                    aria-label={`Edit contribution ${c.note || formatINR(c.amount)}`}
-                    onClick={() => {
-                      setEditingContribId(c.id);
-                      setEditAmountStr(String(c.amount));
-                      setEditNoteStr(c.note);
-                      setConfirmingContribId(null);
-                    }}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="contrib-icon-btn contrib-icon-btn-danger"
-                    aria-label={`Delete contribution ${c.note || formatINR(c.amount)}`}
-                    onClick={() => setConfirmingContribId(c.id)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {adding && !completed && (
-        <div className="contrib-form">
-          <label className="field">
-            <span>Amount (₹)</span>
-            <input value={amountStr} onChange={(e) => setAmountStr(e.target.value)} inputMode="numeric" placeholder="5000" autoFocus />
-          </label>
-          <label className="field">
-            <span>Note (optional)</span>
-            <input value={noteStr} onChange={(e) => setNoteStr(e.target.value)} placeholder="e.g. Monthly saving" />
-          </label>
-        </div>
-      )}
-
-      {confirmingDelete ? (
-        <div className="delete-confirm">
-          <p>Delete “{goal.name}” and its contribution history? This cannot be undone.</p>
-          <div className="sheet-actions">
-            <button type="button" className="m3-btn m3-btn-tonal" onClick={() => setConfirmingDelete(false)}>
-              Keep goal
-            </button>
-            <button type="button" className="m3-btn m3-btn-danger" onClick={() => void onDelete(goal.id)}>
-              <Trash2 size={17} /> Delete goal
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="detail-sub-actions">
-            {!completed && (
-              <button type="button" className="m3-btn m3-btn-tonal m3-btn-small" onClick={() => void onMarkComplete(goal.id)}>
-                <Trophy size={15} /> Mark complete
-              </button>
-            )}
-            <button type="button" className="m3-btn m3-btn-danger-ghost m3-btn-small" onClick={() => setConfirmingDelete(true)}>
-              <Trash2 size={15} /> Delete
-            </button>
-          </div>
-          <div className="sheet-actions">
-            {adding ? (
-              <>
-                <button type="button" className="m3-btn m3-btn-tonal" onClick={() => setAdding(false)}>
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="m3-btn m3-btn-filled"
-                  disabled={!amountValid}
-                  onClick={() => {
-                    void onContribute(goal.id, amountValue, noteStr.trim())
-                      .then(() => {
-                        setAdding(false);
-                        setAmountStr("");
-                        setNoteStr("");
-                      })
-                      .catch(() => {
-                        // Stay in add mode; the screen surfaces the error.
-                      });
-                  }}
-                >
-                  Add {amountValid ? formatINR(amountValue) : "contribution"}
-                </button>
-              </>
-            ) : (
-              <>
-                <button type="button" className="m3-btn m3-btn-tonal" onClick={onEdit}>
-                  <Pencil size={16} /> Edit goal
-                </button>
-                {!completed && (
-                  <button type="button" className="m3-btn m3-btn-filled" onClick={() => setAdding(true)}>
-                    <Plus size={17} /> Add money
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </>
-      )}
-    </BottomSheet>
-  );
-}
-
-/* ── Goals screen ───────────────────────────────────────────────────── */
-export function GoalsScreen({ sampleData = false, ready = true }: { sampleData?: boolean; ready?: boolean }) {
+export function GoalsScreen() {
   const {
     goals,
-    loading,
-    error,
-    reload,
-    createGoal,
-    updateGoal,
+    todayDate,
+    safeToSpend,
+    addGoal,
+    addGoalContribution,
+    updateGoalContribution,
+    deleteGoalContribution,
     deleteGoal,
-    addContribution,
-    updateContribution,
-    deleteContribution,
-    markComplete,
-  } = useGoals(sampleData ? "sample" : "personal", ready);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [formMode, setFormMode] = useState<null | { kind: "create" } | { kind: "edit"; goal: GoalItem }>(null);
+  } = useFinance();
+  const { customization, updatePreferences } = useTheme();
 
-  const active = goals.filter((g) => !goalCompleted(g));
-  const completed = goals.filter(goalCompleted);
+  // New goal sheet
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [savedInput, setSavedInput] = useState('0');
+  const [targetInput, setTargetInput] = useState('');
+  const [monthlyInput, setMonthlyInput] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
-  const totals = useMemo(() => {
-    const saved = goals.reduce((s, g) => s + goalSaved(g), 0);
-    const target = goals.reduce((s, g) => s + g.targetAmount, 0);
-    return { saved, target, pct: target > 0 ? Math.round((saved / target) * 100) : 0 };
-  }, [goals]);
+  // Add / Edit contribution sheet
+  const [contribGoalId, setContribGoalId] = useState<string | null>(null);
+  const [editingContrib, setEditingContrib] = useState<GoalContribution | null>(null);
+  const [contribAmount, setContribAmount] = useState('');
+  const [contribDate, setContribDate] = useState(todayDate);
+  const [contribNote, setContribNote] = useState('');
+  const [contribError, setContribError] = useState<string | null>(null);
 
-  const selected = goals.find((g) => g.id === selectedId) ?? null;
+  // History sheet
+  const [historyGoalId, setHistoryGoalId] = useState<string | null>(null);
 
-  const handleContribute = async (goalId: string, amount: number, note: string) => {
-    await addContribution(goalId, amount, note);
+  const featured = goals[0] ?? null;
+  const secondary = goals.slice(1);
+  const contribGoal: GoalRecord | null = goals.find((g) => g.id === contribGoalId) ?? null;
+  const historyGoal: GoalRecord | null = goals.find((g) => g.id === historyGoalId) ?? null;
+
+  const openAddContribution = (goal: GoalRecord) => {
+    setContribGoalId(goal.id);
+    setEditingContrib(null);
+    setContribAmount('');
+    setContribDate(todayDate);
+    setContribNote('');
+    setContribError(null);
   };
 
-  const handleMarkComplete = async (goalId: string) => {
-    await markComplete(goalId);
+  const openEditContribution = (goalId: string, entry: GoalContribution) => {
+    setHistoryGoalId(null);
+    setContribGoalId(goalId);
+    setEditingContrib(entry);
+    setContribAmount(formatPaise(entry.amountPaise).replace(/,/g, ''));
+    setContribDate(entry.date);
+    setContribNote(entry.note ?? '');
+    setContribError(null);
   };
 
-  const handleDelete = async (goalId: string) => {
-    try {
-      await deleteGoal(goalId);
-      setSelectedId(null);
-    } catch {
-      // Hook surfaces the error; goal remains listed.
+  const handleSaveContribution = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!contribGoal) return;
+    const amountPaise = parseRupeeInputToPaise(contribAmount);
+    if (!amountPaise || amountPaise <= 0) {
+      setContribError('Enter a positive amount in ₹ (up to 2 decimals).');
+      return;
     }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(contribDate)) {
+      setContribError('Choose a valid date.');
+      return;
+    }
+
+    if (editingContrib) {
+      await updateGoalContribution(contribGoal.id, editingContrib.id, {
+        amountPaise,
+        date: contribDate,
+        note: contribNote.trim() || undefined,
+      });
+    } else {
+      await addGoalContribution(contribGoal.id, {
+        amountPaise,
+        date: contribDate,
+        note: contribNote.trim() || undefined,
+      });
+    }
+    setContribGoalId(null);
+    setEditingContrib(null);
+    setContribError(null);
   };
 
-  const handleCreate = async (draft: GoalDraft) => {
-    await createGoal(draft);
+  const handleAddGoal = async (e: FormEvent) => {
+    e.preventDefault();
+    const targetPaise = parseRupeeInputToPaise(targetInput);
+    const savedPaise = parseRupeeInputToPaise(savedInput || '0') ?? asPaise(0);
+    const monthlyTargetPaise = parseRupeeInputToPaise(monthlyInput || '0') ?? asPaise(0);
+
+    if (!title.trim()) {
+      setError('Enter a goal name.');
+      return;
+    }
+    if (!targetPaise || targetPaise <= 0) {
+      setError('Enter a positive target amount.');
+      return;
+    }
+
+    await addGoal({
+      title: title.trim(),
+      openingSavedPaise: savedPaise,
+      savedPaise,
+      targetPaise,
+      monthlyTargetPaise,
+      tone: goals.length % 2 === 0 ? 'secondary' : 'primary',
+      contributions: [],
+    });
+
+    setTitle('');
+    setSavedInput('0');
+    setTargetInput('');
+    setMonthlyInput('');
+    setError(null);
+    setSheetOpen(false);
   };
 
-  const handleSave = async (id: string, draft: GoalDraft) => {
-    await updateGoal(id, draft);
+  const renderStatusLine = (goal: GoalRecord) => {
+    const s = computeGoalStats(goal);
+    if (s.excessPaise > 0) {
+      return `Target reached · ${formatPaise(s.excessPaise, { showSymbol: true })} above goal`;
+    }
+    if (s.isComplete) {
+      return 'Target reached · completed';
+    }
+    return `${formatPaise(s.remainingPaise, { showSymbol: true })} left to reach goal`;
   };
 
   return (
-    <div className="screen goals-screen">
-      {/* ── Header ─────────────────────────────────── */}
-      <header className="goals-hero rise">
-        <div className="goals-hero-blob" aria-hidden="true" />
-        <div className="goals-hero-top">
-          <div>
-            <p className="eyebrow eyebrow-on-dark">Your ambitions</p>
-            <h1>Goals</h1>
-          </div>
-          <button type="button" className="goals-add-btn" onClick={() => setFormMode({ kind: "create" })}>
-            <Plus size={17} /> New goal
-          </button>
+    <div className="cd-screen-pane">
+      <header className="cd-screen-header">
+        <div className="cd-screen-title-group">
+          <h1 className="cd-screen-title">Goals</h1>
+          <span className="cd-screen-subtitle">Quiet progress toward what matters</span>
         </div>
-        <p className="goals-hero-line">Drifting toward what matters.</p>
-        <div className="activity-summary goals-summary">
-          <div className="activity-stat">
-            <span className="activity-stat-label">Saved</span>
-            <strong>{formatINR(totals.saved)}</strong>
-          </div>
-          <div className="activity-stat">
-            <span className="activity-stat-label">Combined</span>
-            <strong>{totals.pct}%</strong>
-          </div>
-          <div className="activity-stat">
-            <span className="activity-stat-label">Goals</span>
-            <strong>{active.length} active · {completed.length} done</strong>
-          </div>
-        </div>
-        <div className="goals-combined-bar" aria-hidden="true">
-          <span style={{ width: `${Math.min(totals.pct, 100)}%` }} />
-        </div>
+        <IconButton
+          label="Create new goal"
+          icon={<Plus />}
+          variant="tonal"
+          size="sm"
+          onClick={() => setSheetOpen(true)}
+        />
       </header>
 
-      {loading ? (
-        <div className="db-state rise" aria-live="polite">
-          <span className="db-spinner" aria-hidden="true" />
-          <p>Loading your goals…</p>
-        </div>
-      ) : error && goals.length === 0 ? (
-        <div className="db-state rise" role="alert">
-          <h2>Couldn't load goals</h2>
-          <p>{error}</p>
-          <button type="button" className="m3-btn m3-btn-filled" onClick={() => void reload()}>
-            Try again
-          </button>
-        </div>
+      {!customization.enableGoals ? (
+        <section className="cd-goal-empty" aria-labelledby="goals-paused-title">
+          <span className="cd-goal-empty-icon" aria-hidden="true">
+            <Target size={24} />
+          </span>
+          <h3 id="goals-paused-title">Goals are hidden</h3>
+          <p>
+            You turned off the optional Goals module in Customization Studio. Your saved goals remain safely stored locally.
+          </p>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => updatePreferences({ enableGoals: true })}
+          >
+            Re-enable Goals
+          </Button>
+        </section>
       ) : (
         <>
-          {error && (
-            <div className="db-banner" role="alert">
-              <span>{error}</span>
-              <button type="button" className="db-banner-btn" onClick={() => void reload()}>
-                Retry
-              </button>
-            </div>
-          )}
+          {safeToSpend.cycleGoalContributionsPaise > 0 ? (
+            <Surface level="low" radius="lg" style={{ fontSize: 'var(--text-body-sm)', color: 'var(--ink-secondary)' }}>
+              <strong className="tabular-nums" style={{ color: 'var(--ink-primary)' }}>
+                {formatPaise(safeToSpend.cycleGoalContributionsPaise, { showSymbol: true })}
+              </strong>{' '}
+              saved toward goals this cycle. Safe-to-Spend protects{' '}
+              <strong className="tabular-nums" style={{ color: 'var(--ink-primary)' }}>
+                {formatPaise(safeToSpend.savingsAllocationPaise, { showSymbol: true })}
+              </strong>{' '}
+              (planned allocation vs actual contributions — never double-counted).
+            </Surface>
+          ) : null}
 
-      {/* ── Active goals ───────────────────────────── */}
-      <div className="goal-list">
-        {active.map((goal, i) => (
-          <div key={goal.id} className="rise" style={{ animationDelay: `${80 + i * 70}ms` }}>
-            <GoalCard goal={goal} onOpen={() => setSelectedId(goal.id)} />
-          </div>
-        ))}
-      </div>
+          {featured ? (() => {
+            const stats = computeGoalStats(featured);
+            return (
+              <Surface
+                level="lowest"
+                bordered
+                radius="xl"
+                style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+              >
+                <div className="cd-goal-hero" style={{ padding: 0, background: 'none', border: 0 }}>
+                  <CircularProgress
+                    value={stats.percentClamped}
+                    size={104}
+                    strokeWidth={10}
+                    tone="secondary"
+                    ariaLabel={`${featured.title} ${stats.percentRaw}% saved`}
+                  >
+                    <strong
+                      className="tabular-nums"
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        fontSize: 'var(--text-headline-md)',
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
+                      {stats.percentRaw}%
+                    </strong>
+                    <span style={{ fontSize: '0.625rem', color: 'var(--ink-muted)' }}>
+                      {stats.isComplete ? 'done' : 'saved'}
+                    </span>
+                  </CircularProgress>
 
-      <button type="button" className="goal-add-card rise" style={{ animationDelay: "360ms" }} onClick={() => setFormMode({ kind: "create" })}>
-        <span className="goal-add-icon"><Plus size={20} /></span>
-        <span>
-          <strong>Add a goal</strong>
-          <small>Travel, home, gadgets — anything worth drifting toward</small>
-        </span>
-      </button>
+                  <div className="cd-goal-hero-body">
+                    <div className="cd-sec-row">
+                      <span className="cd-goal-eyebrow" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                        {stats.isComplete ? (
+                          <>
+                            <CheckCircle2 size={12} aria-hidden="true" /> Completed
+                          </>
+                        ) : (
+                          'Priority Goal'
+                        )}
+                      </span>
+                      <IconButton
+                        label={`Remove ${featured.title}`}
+                        icon={<Trash2 />}
+                        variant="standard"
+                        size="sm"
+                        onClick={() => void deleteGoal(featured.id)}
+                      />
+                    </div>
+                    <h2 className="cd-goal-title">{featured.title}</h2>
+                    <div className="cd-goal-amounts tabular-nums">
+                      <strong>{formatPaise(stats.savedPaise, { showSymbol: true })}</strong>
+                      <span>of {formatPaise(featured.targetPaise, { showSymbol: true })}</span>
+                    </div>
+                    <span className="cd-goal-note">{renderStatusLine(featured)}</span>
+                  </div>
+                </div>
 
-      {/* ── Completed ──────────────────────────────── */}
-      {completed.length > 0 && (
-        <>
-          <div className="section-head rise" style={{ animationDelay: "420ms" }}>
-            <h2>Completed ambitions</h2>
-            <span className="section-link">{completed.length} achieved</span>
-          </div>
-          <div className="goal-list">
-            {completed.map((goal, i) => (
-              <div key={goal.id} className="rise" style={{ animationDelay: `${440 + i * 70}ms` }}>
-                <GoalCard goal={goal} onOpen={() => setSelectedId(goal.id)} />
-              </div>
-            ))}
-          </div>
+                <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                  <Button
+                    variant={stats.isComplete ? 'tonal' : 'primary'}
+                    size="sm"
+                    leadingIcon={<Plus />}
+                    onClick={() => openAddContribution(featured)}
+                    fullWidth
+                  >
+                    Add savings
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leadingIcon={<History />}
+                    onClick={() => setHistoryGoalId(featured.id)}
+                  >
+                    History ({stats.contributionCount})
+                  </Button>
+                </div>
+              </Surface>
+            );
+          })() : null}
+
+          {secondary.map((g) => {
+            const stats = computeGoalStats(g);
+            return (
+              <Surface
+                key={g.id}
+                level="low"
+                bordered
+                radius="lg"
+                className="cd-goal-secondary"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.625rem' }}
+              >
+                <div className="cd-sec-row">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', minWidth: 0 }}>
+                    <strong style={{ fontFamily: 'var(--font-display)', color: 'var(--ink-primary)' }}>
+                      {g.title}
+                    </strong>
+                    {stats.isComplete ? (
+                      <span className="cd-preview-pill">Done</span>
+                    ) : null}
+                  </div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                    <span className="tabular-nums" style={{ fontSize: 'var(--text-label-md)', color: 'var(--ink-secondary)' }}>
+                      {formatPaise(stats.savedPaise, { showSymbol: true })} / {formatPaise(g.targetPaise, { showSymbol: true })}
+                    </span>
+                    <IconButton
+                      label={`Remove ${g.title}`}
+                      icon={<Trash2 />}
+                      variant="standard"
+                      size="sm"
+                      onClick={() => void deleteGoal(g.id)}
+                    />
+                  </div>
+                </div>
+                <LinearProgress
+                  value={stats.percentClamped}
+                  label={renderStatusLine(g)}
+                  tone="calm"
+                  size="md"
+                  showPercent
+                />
+                <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                  <Button
+                    variant="tonal"
+                    size="sm"
+                    leadingIcon={<Plus />}
+                    onClick={() => openAddContribution(g)}
+                    fullWidth
+                  >
+                    Add savings
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leadingIcon={<History />}
+                    onClick={() => setHistoryGoalId(g.id)}
+                  >
+                    {stats.contributionCount}
+                  </Button>
+                </div>
+              </Surface>
+            );
+          })}
+
+          <section className="cd-goal-empty" aria-labelledby="goals-empty-title">
+            <span className="cd-goal-empty-icon" aria-hidden="true">
+              <Target size={24} />
+            </span>
+            <h3 id="goals-empty-title">
+              {goals.length === 0 ? 'Create your first goal' : 'Add another savings goal'}
+            </h3>
+            <p>
+              Contributions stay strictly on your device and are never counted as ordinary expenses.
+            </p>
+            <Button variant="tonal" size="sm" leadingIcon={<Plus />} onClick={() => setSheetOpen(true)}>
+              New Goal
+            </Button>
+          </section>
         </>
       )}
 
-        </>
-      )}
+      {/* New Goal Sheet */}
+      <BottomSheet
+        open={sheetOpen}
+        onClose={() => {
+          setError(null);
+          setSheetOpen(false);
+        }}
+        title="New Savings Goal"
+        subtitle="Stored locally on this device"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setSheetOpen(false)} fullWidth>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" form="cd-new-goal-form" fullWidth>
+              Save Goal
+            </Button>
+          </>
+        }
+      >
+        <form id="cd-new-goal-form" className="cd-qa-form" onSubmit={handleAddGoal} noValidate>
+          <TextField
+            label="Goal name"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Travel fund, Emergency buffer"
+          />
+          <TextField
+            label="Target amount (INR)"
+            value={targetInput}
+            onChange={(e) => setTargetInput(e.target.value)}
+            inputMode="decimal"
+            leading={<IndianRupee />}
+            placeholder="25000"
+          />
+          <TextField
+            label="Already saved (optional)"
+            value={savedInput}
+            onChange={(e) => setSavedInput(e.target.value)}
+            inputMode="decimal"
+            leading={<IndianRupee />}
+          />
+          <TextField
+            label="Monthly target (optional)"
+            value={monthlyInput}
+            onChange={(e) => setMonthlyInput(e.target.value)}
+            inputMode="decimal"
+            leading={<IndianRupee />}
+            placeholder="3000"
+          />
+          {error ? <p className="cd-qa-error" role="alert">{error}</p> : null}
+        </form>
+      </BottomSheet>
 
-      {selected && (
-        <GoalDetailSheet
-          goal={selected}
-          onClose={() => setSelectedId(null)}
-          onContribute={handleContribute}
-          onMarkComplete={handleMarkComplete}
-          onUpdateContribution={updateContribution}
-          onDeleteContribution={deleteContribution}
-          onEdit={() => setFormMode({ kind: "edit", goal: selected })}
-          onDelete={handleDelete}
-        />
-      )}
+      {/* Add / Edit Savings Contribution Sheet */}
+      <BottomSheet
+        open={Boolean(contribGoal)}
+        onClose={() => {
+          setContribGoalId(null);
+          setEditingContrib(null);
+          setContribError(null);
+        }}
+        title={editingContrib ? 'Edit Contribution' : 'Add Savings'}
+        subtitle={
+          contribGoal
+            ? `${contribGoal.title} · not recorded as an expense`
+            : ''
+        }
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setContribGoalId(null);
+                setEditingContrib(null);
+                setContribError(null);
+              }}
+              fullWidth
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" form="cd-goal-contrib-form" fullWidth>
+              {editingContrib ? 'Update' : 'Save Contribution'}
+            </Button>
+          </>
+        }
+      >
+        <form id="cd-goal-contrib-form" className="cd-qa-form" onSubmit={handleSaveContribution} noValidate>
+          <TextField
+            label="Amount (INR)"
+            value={contribAmount}
+            onChange={(e) => {
+              setContribAmount(e.target.value);
+              setContribError(null);
+            }}
+            inputMode="decimal"
+            leading={<IndianRupee />}
+            placeholder="1000"
+          />
+          <TextField
+            label="Date"
+            type="date"
+            value={contribDate}
+            onChange={(e) => setContribDate(e.target.value)}
+          />
+          <TextField
+            label="Note (optional)"
+            value={contribNote}
+            onChange={(e) => setContribNote(e.target.value)}
+            placeholder="e.g. Bonus set-aside, weekend savings"
+          />
+          <p style={{ margin: 0, fontSize: 'var(--text-label-sm)', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+            Safe-to-Spend compares total contributions this cycle against your monthly savings allocation, so planned savings are never double-counted.
+          </p>
+          {contribError ? <p className="cd-qa-error" role="alert">{contribError}</p> : null}
+        </form>
+      </BottomSheet>
 
-      {formMode?.kind === "create" && (
-        <GoalFormSheet mode="create" onClose={() => setFormMode(null)} onCreate={handleCreate} onSave={handleSave} />
-      )}
-      {formMode?.kind === "edit" && (
-        <GoalFormSheet
-          key={formMode.goal.id}
-          mode="edit"
-          initial={formMode.goal}
-          onClose={() => setFormMode(null)}
-          onCreate={handleCreate}
-          onSave={handleSave}
-        />
-      )}
+      {/* Contribution History Sheet */}
+      <BottomSheet
+        open={Boolean(historyGoal)}
+        onClose={() => setHistoryGoalId(null)}
+        title={historyGoal ? `${historyGoal.title} History` : 'Contribution History'}
+        subtitle={
+          historyGoal
+            ? (() => {
+                const st = computeGoalStats(historyGoal);
+                return `${formatPaise(st.savedPaise, { showSymbol: true })} saved · ${st.contributionCount} logged`;
+              })()
+            : ''
+        }
+        footer={
+          historyGoal ? (
+            <Button
+              variant="primary"
+              leadingIcon={<Plus />}
+              onClick={() => {
+                const target = historyGoal;
+                setHistoryGoalId(null);
+                openAddContribution(target);
+              }}
+              fullWidth
+            >
+              Add savings
+            </Button>
+          ) : undefined
+        }
+      >
+        {historyGoal ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+            {(historyGoal.openingSavedPaise ?? 0) > 0 ? (
+              <Surface level="low" radius="md" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-body-sm)' }}>
+                <span style={{ color: 'var(--ink-secondary)' }}>Opening balance</span>
+                <strong className="tabular-nums">
+                  {formatPaise(historyGoal.openingSavedPaise ?? asPaise(0), { showSymbol: true })}
+                </strong>
+              </Surface>
+            ) : null}
+
+            {(historyGoal.contributions ?? []).length === 0 ? (
+              <Surface level="low" radius="md" style={{ fontSize: 'var(--text-body-sm)', color: 'var(--ink-muted)', textAlign: 'center' }}>
+                No contributions logged yet. Tap &ldquo;Add savings&rdquo; to record one.
+              </Surface>
+            ) : (
+              (historyGoal.contributions ?? []).map((entry) => (
+                <Surface
+                  key={entry.id}
+                  level="lowest"
+                  bordered
+                  radius="md"
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}
+                >
+                  <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.125rem' }}>
+                    <strong className="tabular-nums" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink-primary)' }}>
+                      +{formatPaise(entry.amountPaise, { showSymbol: true })}
+                    </strong>
+                    <span style={{ fontSize: 'var(--text-label-sm)', color: 'var(--ink-muted)' }}>
+                      {entry.date}{entry.note ? ` · ${entry.note}` : ''}
+                    </span>
+                  </div>
+                  <div style={{ display: 'inline-flex', gap: '0.125rem', flexShrink: 0 }}>
+                    <IconButton
+                      label={`Edit contribution on ${entry.date}`}
+                      icon={<Pencil />}
+                      size="sm"
+                      variant="standard"
+                      onClick={() => openEditContribution(historyGoal.id, entry)}
+                    />
+                    <IconButton
+                      label={`Undo contribution on ${entry.date}`}
+                      icon={<Undo2 />}
+                      size="sm"
+                      variant="standard"
+                      onClick={() => void deleteGoalContribution(historyGoal.id, entry.id)}
+                    />
+                  </div>
+                </Surface>
+              ))
+            )}
+          </div>
+        ) : null}
+      </BottomSheet>
     </div>
   );
 }

@@ -1,458 +1,463 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, ChevronRight, Sparkles, Target } from 'lucide-react';
+import { Button, LinearProgress, SegmentedControl, Surface, TextField } from '@/components';
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  CalendarDays,
-  ChartLine,
-  PiggyBank,
-  Scale,
-  Sparkles,
-  TrendingDown,
-  TrendingUp,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
-import { CATEGORY_LABELS, formatINR } from "../data/mock";
+  CategoryDonutChart,
+  IncomeExpenseLineChart,
+  SpendingBarChart,
+} from '@/components/Charts/InsightsCharts';
+import { calculateValueScoreShare } from '@/finance/calculations';
 import {
-  buildObservations,
-  categoryBreakdown,
-  deltaPct,
-  formatCompactINR,
-  inWindow,
-  patternStats,
-  periodWindow,
-  summarize,
-  toAnalyticsTx,
-  trendBuckets,
-  type InsightsPeriod,
-  type Observation,
-  type TrendBucket,
-} from "../data/insightsData";
-import { useTransactions } from "../hooks/useFinancialData";
-import { todayISO } from "../db/models";
-import { textVariant } from "../theme/themes";
-import { useTheme } from "../theme/ThemeProvider";
-import { Donut } from "../ui/Donut";
+  buildCategoryDonutSeries,
+  buildGoalsInsights,
+  buildTimeSeries,
+  resolveInsightsDateRange,
+  type BarGranularity,
+  type InsightsRangePreset,
+} from '@/finance/insights';
+import { offsetLocalDate } from '@/finance/models';
+import { formatPaise } from '@/finance/money';
+import { useRouter } from '@/navigation/RouterContext';
+import { WeeklyReviewSheet } from '@/shell/WeeklyReviewSheet';
+import { useFinance } from '@/state/FinanceContext';
+import { useTheme } from '@/theme/ThemeContext';
 
-/* ── Trend chart (income vs expense lines, tappable buckets) ────────── */
-function TrendChart({
-  buckets,
-  selected,
-  onSelect,
-}: {
-  buckets: TrendBucket[];
-  selected: number;
-  onSelect: (i: number) => void;
-}) {
-  const W = 320;
-  const H = 150;
-  const PAD = { top: 12, right: 8, bottom: 22, left: 8 };
-  const innerW = W - PAD.left - PAD.right;
-  const innerH = H - PAD.top - PAD.bottom;
-  const max = Math.max(1, ...buckets.map((b) => Math.max(b.incomePaise, b.expensePaise)));
-  const n = buckets.length;
-  const x = (i: number) => PAD.left + (n === 1 ? innerW / 2 : (i / (n - 1)) * innerW);
-  const y = (v: number) => PAD.top + innerH - (v / max) * innerH;
-
-  const line = (key: "incomePaise" | "expensePaise") =>
-    buckets.map((b, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(b[key]).toFixed(1)}`).join(" ");
-  const area = `${line("expensePaise")} L${x(n - 1).toFixed(1)} ${y(0).toFixed(1)} L${x(0).toFixed(1)} ${y(0).toFixed(1)} Z`;
-
-  const labelIdx = [...new Set([0, Math.floor((n - 1) / 2), n - 1])];
-
-  return (
-    <div>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="trend-chart"
-        role="img"
-        aria-label="Income versus expense trend chart"
-      >
-        {/* gridlines */}
-        {[0.33, 0.66, 1].map((f) => (
-          <line key={f} x1={PAD.left} x2={W - PAD.right} y1={y(max * f)} y2={y(max * f)} className="trend-grid" />
-        ))}
-        <text x={PAD.left} y={Math.max(y(max) - 4, 10)} className="trend-axis">
-          {formatCompactINR(max)}
-        </text>
-        <path d={area} fill="var(--accent-coral)" opacity={0.12} />
-        <path d={line("incomePaise")} fill="none" stroke="var(--accent-green)" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" className="trend-line" />
-        <path d={line("expensePaise")} fill="none" stroke="var(--accent-coral)" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" className="trend-line" />
-        {buckets.map((b, i) =>
-          i === selected ? (
-            <g key={i}>
-              <line x1={x(i)} x2={x(i)} y1={PAD.top} y2={y(0)} className="trend-cursor" />
-              <circle cx={x(i)} cy={y(b.incomePaise)} r={4.5} fill="var(--accent-green)" stroke="var(--surface)" strokeWidth={2} />
-              <circle cx={x(i)} cy={y(b.expensePaise)} r={4.5} fill="var(--accent-coral)" stroke="var(--surface)" strokeWidth={2} />
-            </g>
-          ) : null,
-        )}
-        {labelIdx.map((i) => (
-          <text key={i} x={x(i)} y={H - 6} textAnchor="middle" className="trend-axis">
-            {buckets[i].label}
-          </text>
-        ))}
-        {/* hit areas */}
-        {buckets.map((b, i) => {
-          const step = n > 1 ? innerW / (n - 1) : innerW;
-          return (
-            <rect
-              key={i}
-              x={x(i) - step / 2}
-              y={PAD.top}
-              width={step}
-              height={innerH}
-              fill="transparent"
-              onMouseEnter={() => onSelect(i)}
-              onClick={() => onSelect(i)}
-              style={{ cursor: "pointer" }}
-            >
-              <title>{`${b.label}: in ${formatINR(b.incomePaise / 100)}, out ${formatINR(b.expensePaise / 100)}`}</title>
-            </rect>
-          );
-        })}
-      </svg>
-      <div className="trend-legend" aria-hidden="true">
-        <span><i className="trend-swatch" style={{ background: "var(--accent-green)" }} /> Income</span>
-        <span><i className="trend-swatch" style={{ background: "var(--accent-coral)" }} /> Expenses</span>
-        <span className="trend-hint">Tap the chart to explore</span>
-      </div>
-    </div>
-  );
-}
-
-/* ── Observation icons/tone ─────────────────────────────────────────── */
-const OBS_ICONS: Record<Observation["kind"], LucideIcon> = {
-  trend: TrendingUp,
-  category: ChartLine,
-  pattern: CalendarDays,
-  savings: PiggyBank,
-  coverage: Scale,
+const WEEKDAY_LABEL: Record<string, string> = {
+  sun: 'Sunday',
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday',
 };
 
-function DeltaChip({ current, previous, invert = false }: { current: number; previous: number | null; invert?: boolean }) {
-  const d = previous === null ? null : deltaPct(current, previous);
-  if (d === null) return <span className="delta-chip delta-none">no prior period</span>;
-  const good = invert ? d < 0 : d > 0;
-  const Icon = d >= 0 ? TrendingUp : TrendingDown;
-  return (
-    <span className={`delta-chip${d === 0 ? " delta-none" : good ? " delta-good" : " delta-bad"}`}>
-      <Icon size={13} /> {d > 0 ? "+" : ""}{d}%
-    </span>
-  );
+function defaultPresetFromPref(pref: 'day' | 'week' | 'month'): InsightsRangePreset {
+  return pref === 'week' ? 'week' : 'month';
 }
 
-/* ── Insights screen ────────────────────────────────────────────────── */
-export function InsightsScreen({ sampleData = false, ready = true }: { sampleData?: boolean; ready?: boolean }) {
-  const { theme, prefs } = useTheme();
-  const [period, setPeriod] = useState<InsightsPeriod>("month");
-  const [bucketIdx, setBucketIdx] = useState<number | null>(null);
-  const [catIdx, setCatIdx] = useState<number | null>(null);
-  const { records, loading, error, reload } = useTransactions(sampleData ? "sample" : "personal", ready);
-  const today = todayISO();
+export function InsightsScreen() {
+  const { navigate } = useRouter();
+  const { customization } = useTheme();
+  const {
+    profile,
+    todayDate,
+    transactions,
+    categories,
+    goals,
+    categoryBudgetProgress,
+  } = useFinance();
 
-  const data = useMemo(() => {
-    const source = records.map(toAnalyticsTx);
-    const dataStart = source.length
-      ? source.reduce((min, t) => (t.dateISO < min ? t.dateISO : min), source[0].dateISO)
-      : undefined;
-    const window = periodWindow(period, today, dataStart);
-    const currentTx = inWindow(source, window.start, window.end);
-    const prevTx = window.prevStart ? inWindow(source, window.prevStart, window.prevEnd) : [];
-    const current = summarize(currentTx);
-    const previous = window.prevStart ? summarize(prevTx) : null;
-    const breakdown = categoryBreakdown(currentTx);
-    const patterns = patternStats(currentTx, window);
-    const buckets = trendBuckets(source, period, window);
-    const observations = buildObservations({
-      period,
-      current,
-      previous,
-      breakdown,
-      patterns,
-      categoryLabel: (k) => CATEGORY_LABELS[k],
-    });
-    return { window, current, previous, breakdown, patterns, buckets, observations };
-  }, [period, records, today]);
+  const [rangePreset, setRangePreset] = useState<InsightsRangePreset>(() =>
+    defaultPresetFromPref(customization.summaryPeriodDefault)
+  );
+  const [customStart, setCustomStart] = useState(() => offsetLocalDate(todayDate, -29));
+  const [customEnd, setCustomEnd] = useState(todayDate);
+  const [barGranularity, setBarGranularity] = useState<BarGranularity>('daily');
+  const [reviewOpen, setReviewOpen] = useState(false);
 
-  const selBucket = data.buckets.length
-    ? (bucketIdx !== null && bucketIdx < data.buckets.length ? bucketIdx : data.buckets.length - 1)
-    : 0;
-  const bucket = data.buckets[selBucket];
+  useEffect(() => {
+    setRangePreset(defaultPresetFromPref(customization.summaryPeriodDefault));
+  }, [customization.summaryPeriodDefault]);
 
-  const selCat = catIdx !== null ? data.breakdown[catIdx] ?? null : null;
+  const range = useMemo(
+    () => resolveInsightsDateRange(rangePreset, todayDate, customStart, customEnd),
+    [rangePreset, todayDate, customStart, customEnd]
+  );
 
-  const periodLabel =
-    period === "week" ? "Last 7 days" : period === "month" ? "Last 30 days" : "All recorded time";
+  // Pick a sensible default bar granularity when switching range
+  useEffect(() => {
+    if (range.dayCount <= 14) setBarGranularity('daily');
+    else if (range.dayCount <= 45) setBarGranularity('daily');
+    else setBarGranularity('weekly');
+  }, [range.dayCount]);
 
-  return (
-    <div className="screen insights-screen">
-      {/* ── Header ─────────────────────────────────── */}
-      <header className="insights-hero rise">
-        <div className="insights-hero-blob" aria-hidden="true" />
-        <p className="eyebrow eyebrow-on-dark">Understand your flow</p>
-        <h1>Insights</h1>
-        <p className="insights-hero-sub">Patterns in your money — calculated, not guessed.</p>
-        <div className="seg-control seg-control-glass" role="tablist" aria-label="Period">
-          {(["week", "month", "year"] as InsightsPeriod[]).map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="tab"
-              aria-selected={period === p}
-              className={period === p ? "is-active" : ""}
-              onClick={() => {
-                setPeriod(p);
-                setBucketIdx(null);
-                setCatIdx(null);
-              }}
-            >
-              {p === "week" ? "Week" : p === "month" ? "Month" : "Year"}
-            </button>
-          ))}
-        </div>
-      </header>
+  const rangeTransactions = useMemo(
+    () => transactions.filter((t) => t.date >= range.startDate && t.date <= range.endDate),
+    [transactions, range.startDate, range.endDate]
+  );
 
-      {loading ? (
-        <div className="db-state rise" aria-live="polite">
-          <span className="db-spinner" aria-hidden="true" />
-          <p>Loading your insights…</p>
-        </div>
-      ) : error && records.length === 0 ? (
-        <div className="db-state rise" role="alert">
-          <h2>Couldn't load insights</h2>
-          <p>{error}</p>
-          <button type="button" className="m3-btn m3-btn-filled" onClick={() => void reload()}>
-            Try again
-          </button>
-        </div>
-      ) : (
-        <>
-          {error && (
-            <div className="db-banner" role="alert">
-              <span>{error}</span>
-              <button type="button" className="db-banner-btn" onClick={() => void reload()}>
-                Retry
-              </button>
-            </div>
-          )}
+  const untaggedWeek = useMemo(() => {
+    const start = offsetLocalDate(todayDate, -6);
+    return transactions.filter(
+      (t) =>
+        t.type === 'expense' &&
+        t.valueScore === null &&
+        t.date >= start &&
+        t.date <= todayDate
+    );
+  }, [transactions, todayDate]);
 
-      {/* ── Overview stats ─────────────────────────── */}
-      <section className="insight-stats rise" style={{ animationDelay: "70ms" }} aria-label="Period overview">
-        <div className="insight-stat">
-          <span className="insight-stat-head"><ArrowDownLeft size={14} /> Income</span>
-          <strong>{formatINR(data.current.incomePaise / 100)}</strong>
-          <DeltaChip current={data.current.incomePaise} previous={data.previous?.incomePaise ?? null} />
-        </div>
-        <div className="insight-stat">
-          <span className="insight-stat-head"><ArrowUpRight size={14} /> Expenses</span>
-          <strong>{formatINR(data.current.expensePaise / 100)}</strong>
-          <DeltaChip current={data.current.expensePaise} previous={data.previous?.expensePaise ?? null} invert />
-        </div>
-        <div className="insight-stat">
-          <span className="insight-stat-head"><Scale size={14} /> Net savings</span>
-          <strong className={data.current.netPaise >= 0 ? "is-net-in" : "is-net-out"}>
-            {data.current.netPaise >= 0 ? "+" : "−"}{formatINR(Math.abs(data.current.netPaise) / 100)}
-          </strong>
-          <DeltaChip current={data.current.netPaise} previous={data.previous?.netPaise ?? null} />
-        </div>
-        <div className="insight-stat">
-          <span className="insight-stat-head"><PiggyBank size={14} /> Savings rate</span>
-          <strong>{data.current.savingsRate}%</strong>
-          <span className="delta-chip delta-none">
-            {data.previous ? `${data.previous.savingsRate}% last ${period === "week" ? "week" : "month"}` : "no prior period"}
+  const barSeries = useMemo(
+    () => buildTimeSeries(transactions, range.startDate, range.endDate, barGranularity),
+    [transactions, range.startDate, range.endDate, barGranularity]
+  );
+
+  const lineGranularity: BarGranularity =
+    range.dayCount > 62 ? 'monthly' : range.dayCount > 14 ? 'weekly' : 'daily';
+
+  const cashFlowSeries = useMemo(
+    () => buildTimeSeries(transactions, range.startDate, range.endDate, lineGranularity),
+    [transactions, range.startDate, range.endDate, lineGranularity]
+  );
+
+  const donut = useMemo(
+    () => buildCategoryDonutSeries(transactions, categories, range.startDate, range.endDate),
+    [transactions, categories, range.startDate, range.endDate]
+  );
+
+  const share = useMemo(() => calculateValueScoreShare(rangeTransactions), [rangeTransactions]);
+  const goalInsights = useMemo(
+    () => buildGoalsInsights(goals, range.startDate, range.endDate),
+    [goals, range.startDate, range.endDate]
+  );
+
+  const barCard = (
+    <Surface
+      key="bar"
+      level="lowest"
+      bordered
+      radius="xl"
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+    >
+      <div className="cd-sec-row" style={{ alignItems: 'flex-start' }}>
+        <div>
+          <h2 className="cd-sec-heading">Spending Trend</h2>
+          <span className="tabular-nums" style={{ fontSize: 'var(--text-label-sm)', color: 'var(--ink-muted)' }}>
+            {formatPaise(barSeries.totalExpensePaise, { showSymbol: true })} total · tap a bar
           </span>
         </div>
-      </section>
-      <p className="insights-period-note rise" style={{ animationDelay: "110ms" }}>
-        {periodLabel}
-        {data.previous
-          ? " · vs the previous equivalent period"
-          : prefs.sampleData
-            ? " · sample data covers roughly the last six months, so no prior-year comparison exists yet"
-            : " · comparisons appear once you have data in this period"}
-      </p>
+      </div>
+      <SegmentedControl<BarGranularity>
+        ariaLabel="Spending bar aggregation"
+        value={barGranularity}
+        onChange={setBarGranularity}
+        fullWidth
+        options={[
+          { value: 'daily', label: 'Daily' },
+          { value: 'weekly', label: 'Weekly' },
+          { value: 'monthly', label: 'Monthly' },
+        ]}
+      />
+      <SpendingBarChart
+        buckets={barSeries.buckets}
+        maxPaise={barSeries.maxExpensePaise}
+        ariaLabel={`Spending bar chart (${barGranularity}) from ${range.startDate} to ${range.endDate}`}
+      />
+    </Surface>
+  );
 
-      {data.current.count === 0 ? (
-        <section className="panel insight-panel rise" style={{ animationDelay: "140ms" }} aria-label="No data yet">
-          <div className="home-empty">
-            <span className="home-empty-ring" aria-hidden="true" />
-            <h2 className="insights-empty-title">Nothing to chart yet</h2>
-            <p>
-              Your workspace is empty. Charts, patterns and observations will appear
-              here as soon as you start adding transactions.
-            </p>
-          </div>
-        </section>
+  const donutCard = (
+    <Surface
+      key="donut"
+      level="lowest"
+      bordered
+      radius="xl"
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+    >
+      <div className="cd-insight-total">
+        <h2 className="cd-sec-heading">By Category</h2>
+        <strong
+          className="tabular-nums"
+          style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: 'var(--text-title-md)',
+            color: 'var(--ink-primary)',
+          }}
+        >
+          {formatPaise(donut.totalPaise, { showSymbol: true })}
+        </strong>
+      </div>
+      <CategoryDonutChart slices={donut.slices} totalPaise={donut.totalPaise} />
+      <button
+        type="button"
+        className="cd-sec-link"
+        onClick={() => navigate('categories')}
+        style={{ alignSelf: 'flex-start' }}
+      >
+        Manage categories &amp; budgets <ChevronRight size={14} aria-hidden="true" />
+      </button>
+    </Surface>
+  );
+
+  const lineCard = (
+    <Surface
+      key="line"
+      level="lowest"
+      bordered
+      radius="xl"
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+    >
+      <div className="cd-sec-row">
+        <div>
+          <h2 className="cd-sec-heading">Income vs Expenses</h2>
+          <span className="tabular-nums" style={{ fontSize: 'var(--text-label-sm)', color: 'var(--ink-muted)' }}>
+            Net: {cashFlowSeries.netPaise >= 0 ? '+' : '−'}
+            {formatPaise(Math.abs(cashFlowSeries.netPaise) as typeof cashFlowSeries.totalIncomePaise, {
+              showSymbol: true,
+            })}
+          </span>
+        </div>
+        <span className="cd-preview-pill">{lineGranularity}</span>
+      </div>
+      <IncomeExpenseLineChart
+        buckets={cashFlowSeries.buckets}
+        maxPaise={cashFlowSeries.maxCombinedPaise}
+      />
+    </Surface>
+  );
+
+  const budgetComparisonCard = customization.enableCategoryBudgets ? (
+    <Surface
+      key="budgets"
+      level="lowest"
+      bordered
+      radius="xl"
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+    >
+      <div className="cd-sec-row">
+        <h2 className="cd-sec-heading">Budget vs Actual</h2>
+        <button
+          type="button"
+          className="cd-sec-link"
+          onClick={() => navigate('categories')}
+        >
+          Edit <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {categoryBudgetProgress.length === 0 ? (
+        <p style={{ fontSize: 'var(--text-body-sm)', color: 'var(--ink-muted)' }}>
+          Set optional category spending limits in Categories &amp; Budgets to compare actual spend against targets.
+        </p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
+          {categoryBudgetProgress.map((item) => (
+            <LinearProgress
+              key={item.budget.id}
+              value={item.barPercent}
+              label={`${item.displayName} · ${formatPaise(item.spentPaise, { showSymbol: true })} of ${formatPaise(item.budget.limitPaise, { showSymbol: true })}`}
+              tone={item.status === 'calm' ? 'calm' : 'warm'}
+              size="md"
+              showPercent
+            />
+          ))}
+        </div>
+      )}
+    </Surface>
+  ) : null;
+
+  const goalsCard = customization.enableGoals ? (
+    <Surface
+      key="goals"
+      level="lowest"
+      bordered
+      radius="xl"
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+    >
+      <div className="cd-sec-row">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <Target size={16} aria-hidden="true" style={{ color: 'var(--secondary)' }} />
+          <h2 className="cd-sec-heading">Savings Goals Trend</h2>
+        </div>
+        <button type="button" className="cd-sec-link" onClick={() => navigate('goals')}>
+          Open <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+
+      {goals.length === 0 ? (
+        <p style={{ fontSize: 'var(--text-body-sm)', color: 'var(--ink-muted)' }}>
+          Create a savings goal and log contributions to track your progress trend here.
+        </p>
       ) : (
         <>
-      {/* ── Trend ──────────────────────────────────── */}
-      <section className="panel insight-panel rise" style={{ animationDelay: "140ms" }} aria-label="Spending trend">
-        <div className="section-head">
-          <h2>Income vs expenses</h2>
-          <span className="section-link">{periodLabel}</span>
-        </div>
-        {bucket ? (
-          <>
-            <TrendChart buckets={data.buckets} selected={selBucket} onSelect={setBucketIdx} />
-            <div className="trend-readout" aria-live="polite">
-              <span className="trend-readout-label">{bucket.label}</span>
-              <span className="trend-readout-values">
-                <span className="is-in">In {formatINR(bucket.incomePaise / 100)}</span>
-                <span className="is-out">Out {formatINR(bucket.expensePaise / 100)}</span>
-                <span>Net {bucket.incomePaise - bucket.expensePaise >= 0 ? "+" : "−"}{formatINR(Math.abs(bucket.incomePaise - bucket.expensePaise) / 100)}</span>
-              </span>
-            </div>
-          </>
-        ) : (
-          <p className="goal-empty-note">No data in this period yet.</p>
-        )}
-      </section>
-
-      {/* ── Category breakdown ─────────────────────── */}
-      <section className="panel insight-panel rise" style={{ animationDelay: "210ms" }} aria-label="Spending breakdown">
-        <div className="section-head">
-          <h2>Where it went</h2>
-          <span className="section-link">{formatINR(data.current.expensePaise / 100)}</span>
-        </div>
-        {data.breakdown.length === 0 ? (
-          <p className="goal-empty-note">No spending recorded in this period.</p>
-        ) : (
-          <>
-            <Donut
-              segments={data.breakdown.map((b) => ({ name: CATEGORY_LABELS[b.key], pct: b.pct, color: theme.categories[b.key] }))}
-              centreTop="Spent"
-              centreValue={formatCompactINR(data.current.expensePaise)}
-              active={catIdx}
-              onActiveChange={setCatIdx}
-              onSelect={setCatIdx}
+          <LinearProgress
+            value={goalInsights.overallPercent}
+            label={`${formatPaise(goalInsights.totalSavedPaise, { showSymbol: true })} saved of ${formatPaise(goalInsights.totalTargetPaise, { showSymbol: true })}`}
+            tone="calm"
+            size="md"
+            showPercent
+          />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', fontSize: 'var(--text-label-sm)', color: 'var(--ink-secondary)' }}>
+            <span className="cd-preview-pill">{goalInsights.activeCount} active</span>
+            <span className="cd-preview-pill">{goalInsights.completedCount} completed</span>
+            <span className="cd-preview-pill tabular-nums">
+              {formatPaise(goalInsights.rangeContributedPaise, { showSymbol: true })} in range
+            </span>
+          </div>
+          {goalInsights.trendBuckets.length > 0 ? (
+            <SpendingBarChart
+              buckets={goalInsights.trendBuckets.map((b) => ({
+                key: b.key,
+                label: b.label,
+                fullLabel: b.fullLabel,
+                expensePaise: b.amountPaise,
+                incomePaise: b.amountPaise,
+                netPaise: b.amountPaise,
+              }))}
+              maxPaise={goalInsights.maxTrendPaise}
+              ariaLabel="Monthly goal contributions trend"
+              tone="secondary"
             />
-            <ul className="legend insight-legend">
-              {data.breakdown.map((b, i) => (
-                <li key={b.key}>
-                  <button
-                    type="button"
-                    className={`legend-item${catIdx === i ? " is-active" : ""}`}
-                    onClick={() => setCatIdx(i)}
-                    onMouseEnter={() => setCatIdx(i)}
-                    onFocus={() => setCatIdx(i)}
-                    aria-pressed={catIdx === i}
-                  >
-                    <span className="legend-dot" style={{ background: theme.categories[b.key] }} />
-                    <span className="legend-name">{CATEGORY_LABELS[b.key]}</span>
-                    <span className="legend-pct">{b.pct}%</span>
-                    <span className="legend-amount">{formatINR(b.totalPaise / 100)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {selCat && (
-              <div className="cat-detail rise" key={selCat.key}>
-                <div className="cat-detail-head">
-                  <span className="legend-dot legend-dot-lg" style={{ background: theme.categories[selCat.key] }} />
-                  <strong>{CATEGORY_LABELS[selCat.key]}</strong>
-                  <span className="cat-detail-pct" style={{ color: textVariant(theme.categories[selCat.key], theme.modes[prefs.mode].surfaceLow) }}>{selCat.pct}%</span>
-                </div>
-                <div className="cat-detail-grid">
-                  <span><small>Spent</small><strong>{formatINR(selCat.totalPaise / 100)}</strong></span>
-                  <span><small>Transactions</small><strong>{selCat.count}</strong></span>
-                  <span><small>Average</small><strong>{formatINR(selCat.averagePaise / 100)}</strong></span>
-                  <span>
-                    <small>Largest</small>
-                    <strong>{selCat.largest ? `${selCat.largest.name} · ${formatINR(Math.abs(selCat.largest.amountPaise) / 100)}` : "—"}</strong>
-                  </span>
-                </div>
-              </div>
-            )}
+          ) : (
+            <p style={{ fontSize: 'var(--text-label-sm)', color: 'var(--ink-muted)' }}>
+              Log a contribution on any goal to build your monthly savings trend chart.
+            </p>
+          )}
+        </>
+      )}
+    </Surface>
+  ) : null;
+
+  const valueScoreCard = (
+    <Surface
+      key="value-score"
+      level="container"
+      radius="xl"
+      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}
+    >
+      <div className="cd-sec-row">
+        <h2 className="cd-sec-heading">Value Score by ₹ spent</h2>
+        <span className="cd-preview-pill">
+          {formatPaise(share.taggedTotalPaise, { showSymbol: true })} tagged
+        </span>
+      </div>
+
+      <div
+        className="cd-vshare-bar"
+        role="img"
+        aria-label={`Spend satisfaction share: ${share.worthPct}% Worth It, ${share.neutralPct}% Neutral, ${share.regretPct}% Regret`}
+      >
+        {share.taggedTotalPaise > 0 ? (
+          <>
+            <span className="cd-vshare-seg cd-vshare-seg--worth" style={{ width: `${share.worthPct}%` }} />
+            <span className="cd-vshare-seg cd-vshare-seg--neutral" style={{ width: `${share.neutralPct}%` }} />
+            <span className="cd-vshare-seg cd-vshare-seg--regret" style={{ width: `${share.regretPct}%` }} />
           </>
-        )}
-      </section>
-
-      {/* ── Patterns ───────────────────────────────── */}
-      <section className="rise" style={{ animationDelay: "280ms" }} aria-label="Spending patterns">
-        <div className="section-head">
-          <h2>Your rhythms</h2>
-        </div>
-        <div className="pattern-card">
-          <div className="pattern-bars">
-            <div className="pattern-bar-row">
-              <span className="pattern-bar-label">Weekdays</span>
-              <span className="pattern-bar-track">
-                <span
-                  className="pattern-bar-fill"
-                  style={{
-                    width: `${Math.max(data.patterns.weekday.avgPerDayPaise, data.patterns.weekend.avgPerDayPaise) > 0 ? (data.patterns.weekday.avgPerDayPaise / Math.max(data.patterns.weekday.avgPerDayPaise, data.patterns.weekend.avgPerDayPaise)) * 100 : 0}%`,
-                    background: "var(--accent-blue)",
-                  }}
-                />
-              </span>
-              <span className="pattern-bar-value">{formatINR(data.patterns.weekday.avgPerDayPaise / 100)}<small>/day</small></span>
-            </div>
-            <div className="pattern-bar-row">
-              <span className="pattern-bar-label">Weekends</span>
-              <span className="pattern-bar-track">
-                <span
-                  className="pattern-bar-fill"
-                  style={{
-                    width: `${Math.max(data.patterns.weekday.avgPerDayPaise, data.patterns.weekend.avgPerDayPaise) > 0 ? (data.patterns.weekend.avgPerDayPaise / Math.max(data.patterns.weekday.avgPerDayPaise, data.patterns.weekend.avgPerDayPaise)) * 100 : 0}%`,
-                    background: "var(--accent-amber)",
-                  }}
-                />
-              </span>
-              <span className="pattern-bar-value">{formatINR(data.patterns.weekend.avgPerDayPaise / 100)}<small>/day</small></span>
-            </div>
-          </div>
-          <div className="pattern-tiles">
-            <div className="pattern-tile">
-              <Zap size={16} className="pattern-tile-icon tone-warn" />
-              <span>
-                <strong>{data.patterns.highestDay ? formatINR(data.patterns.highestDay.totalPaise / 100) : "—"}</strong>
-                <small>Highest day{data.patterns.highestDay ? ` · ${new Date(`${data.patterns.highestDay.dateISO}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}` : ""}</small>
-              </span>
-            </div>
-            <div className="pattern-tile">
-              <CalendarDays size={16} className="pattern-tile-icon tone-info" />
-              <span>
-                <strong>{formatINR(data.patterns.avgDailyExpensePaise / 100)}</strong>
-                <small>Average daily spend</small>
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
-        </>
-      )}
-
-      {/* ── Observations ───────────────────────────── */}
-      <section className="rise" style={{ animationDelay: "350ms" }} aria-label="Financial observations">
-        <div className="section-head">
-          <h2>What we notice</h2>
-          <span className="section-link">{data.observations.length} calculated</span>
-        </div>
-        {data.observations.length === 0 ? (
-          <p className="goal-empty-note">Not enough data in this period to draw conclusions yet.</p>
         ) : (
-          <ul className="obs-list">
-            {data.observations.map((obs) => {
-              const Icon = OBS_ICONS[obs.kind];
-              return (
-                <li key={obs.kind + obs.title} className={`obs obs-${obs.tone}`}>
-                  <span className="obs-icon"><Icon size={19} /></span>
-                  <span className="obs-body">
-                    <strong>{obs.title}</strong>
-                    <small>{obs.body}</small>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          <span className="cd-vshare-seg" style={{ width: '100%', backgroundColor: 'var(--surface-high)' }} />
         )}
-        <p className="insights-footnote">
-          <Sparkles size={13} /> Observations are calculated from the transactions shown in these charts.
-        </p>
-      </section>
-        </>
-      )}
+      </div>
+
+      <div className="cd-vshare-grid">
+        <div className="cd-vshare-stat">
+          <span className="cd-vshare-stat-head">
+            <i className="cd-vshare-dot cd-vshare-dot--worth" aria-hidden="true" />
+            Worth It
+          </span>
+          <span className="cd-vshare-stat-pct tabular-nums">{share.worthPct}%</span>
+          <span className="cd-vshare-stat-amt tabular-nums">
+            {formatPaise(share.worthPaise, { showSymbol: true })}
+          </span>
+        </div>
+        <div className="cd-vshare-stat">
+          <span className="cd-vshare-stat-head">
+            <i className="cd-vshare-dot cd-vshare-dot--neutral" aria-hidden="true" />
+            Neutral
+          </span>
+          <span className="cd-vshare-stat-pct tabular-nums">{share.neutralPct}%</span>
+          <span className="cd-vshare-stat-amt tabular-nums">
+            {formatPaise(share.neutralPaise, { showSymbol: true })}
+          </span>
+        </div>
+        <div className="cd-vshare-stat">
+          <span className="cd-vshare-stat-head">
+            <i className="cd-vshare-dot cd-vshare-dot--regret" aria-hidden="true" />
+            Regret
+          </span>
+          <span className="cd-vshare-stat-pct tabular-nums">{share.regretPct}%</span>
+          <span className="cd-vshare-stat-amt tabular-nums">
+            {formatPaise(share.regretPaise, { showSymbol: true })}
+          </span>
+        </div>
+      </div>
+
+      <p
+        style={{
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: '0.5rem',
+          fontSize: 'var(--text-body-sm)',
+          color: 'var(--ink-secondary)',
+          lineHeight: 'var(--leading-relaxed)',
+        }}
+      >
+        <Sparkles size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: '0.1875rem', color: 'var(--primary)' }} />
+        <span>
+          {share.reflection} Review day: <strong>{WEEKDAY_LABEL[profile.weeklyReviewDay ?? 'sun']}</strong>.
+        </span>
+      </p>
+
+      <Button
+        variant={untaggedWeek.length > 0 ? 'primary' : 'tonal'}
+        size="sm"
+        leadingIcon={untaggedWeek.length > 0 ? <Sparkles /> : <CheckCircle2 />}
+        onClick={() => setReviewOpen(true)}
+        fullWidth
+      >
+        {untaggedWeek.length > 0
+          ? `Review ${untaggedWeek.length} untagged ${untaggedWeek.length === 1 ? 'expense' : 'expenses'}`
+          : 'Weekly review complete'}
+      </Button>
+    </Surface>
+  );
+
+  return (
+    <div className="cd-screen-pane">
+      <header className="cd-screen-header">
+        <div className="cd-screen-title-group">
+          <h1 className="cd-screen-title">Insights</h1>
+          <span className="cd-screen-subtitle">{range.label} · local data</span>
+        </div>
+        <span className="cd-preview-pill">Local</span>
+      </header>
+
+      <SegmentedControl<InsightsRangePreset>
+        ariaLabel="Insights date range"
+        value={rangePreset}
+        onChange={setRangePreset}
+        fullWidth
+        options={[
+          { value: 'week', label: 'Week' },
+          { value: 'month', label: 'Month' },
+          { value: 'last-month', label: 'Last mo' },
+          { value: 'custom', label: 'Custom' },
+        ]}
+      />
+
+      {rangePreset === 'custom' ? (
+        <Surface
+          level="low"
+          radius="lg"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: 'var(--space-2)',
+          }}
+        >
+          <TextField
+            label="From"
+            type="date"
+            value={customStart}
+            onChange={(e) => setCustomStart(e.target.value)}
+          />
+          <TextField
+            label="To"
+            type="date"
+            value={customEnd}
+            onChange={(e) => setCustomEnd(e.target.value)}
+          />
+        </Surface>
+      ) : null}
+
+      {customization.insightsEmphasis === 'value-score'
+        ? [valueScoreCard, donutCard, barCard, lineCard, budgetComparisonCard, goalsCard]
+        : [donutCard, barCard, lineCard, budgetComparisonCard, goalsCard, valueScoreCard]}
+
+      <WeeklyReviewSheet
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        untaggedExpenses={untaggedWeek}
+      />
     </div>
   );
 }

@@ -1,85 +1,168 @@
-/* ── CashDrift design tokens ──────────────────────────────────────────
-   Fallback values below are the Lagoon light theme, identical to the
-   Phase 1B prototype. At runtime ThemeProvider overwrites these vars
-   from src/theme/themes.ts (single source of truth). */
+/* ==========================================================================
+   CashDrift — Base Design Tokens
+   Architecture ready for future Customization Studio overrides via
+   data attributes: data-theme, data-palette, data-density, data-motion
+   ========================================================================== */
 
 :root {
-  --bg: #e9e4f6;
-  --surface: #f4f1fc;
-  --surface-low: #e4def4;
-  --surface-container: #d9d0f0;
-  --surface-high: #cfc3e9;
-  --ink: #211d33;
-  --ink-muted: #5c5675;
-  --outline: #8b85a6;
-  --primary: #5a54d1;
-  --on-primary: #ffffff;
-  --primary-container: #c7c3ff;
-  --on-primary-container: #1b1660;
-  --accent-teal: #0e7c86;
-  --accent-amber: #b85c1e;
-  --accent-green: #2e9e63;
-  --accent-coral: #e4572e;
-  --accent-blue: #2e7cd6;
-  --accent-rose: #d6567c;
-  --accent-violet: #7c5cd6;
-  --accent-violet-light: #b18cff;
-  --hero-in: #c9ffe4;
-  --hero-out: #ffe3d3;
-  --hero-grad: linear-gradient(135deg, #5a54d1 0%, #0e7c86 58%, #2e9e63 115%);
-  --hero-blob-b: rgba(255, 217, 176, 0.22);
-  --on-hero: #ffffff;
-  --blob1-a: #a5f3e8;
-  --blob1-b: #5a54d1;
-  --blob2-a: #ffd9b0;
-  --blob2-b: #e4572e;
-  --blob3-a: #ffc7dd;
-  --blob3-b: #d6567c;
-  --cat-food: #e89b1c;
-  --cat-shopping: #d6567c;
-  --cat-transport: #2e7cd6;
-  --cat-home: #7c5cd6;
-  --cat-leisure: #159a8c;
-  --cat-income: #2e9e63;
+  /* --- Typography Families --- */
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
-  --radius-xl: 28px;
-  --radius-l: 20px;
-  --radius-m: 16px;
-  --radius-hero: 40px 40px 40px 14px;
-  --radius-avatar: 16px 22px 16px 22px;
-  --nav-h: 64px;
-  --screen-gap: 20px;
-  --panel-pad: 16px;
-  --ease: cubic-bezier(0.2, 0, 0, 1);
+  /* --- Type Scale (Fluid, mobile-first) --- */
+  --text-display-lg: clamp(2.125rem, 6vw, 2.75rem);
+  --text-display-md: clamp(1.75rem, 4.8vw, 2.125rem);
+  --text-headline-lg: 1.5rem;
+  --text-headline-md: 1.25rem;
+  --text-title-lg: 1.125rem;
+  --text-title-md: 1rem;
+  --text-title-sm: 0.875rem;
+  --text-body-lg: 1rem;
+  --text-body-md: 0.9375rem;
+  --text-body-sm: 0.8125rem;
+  --text-label-lg: 0.875rem;
+  --text-label-md: 0.75rem;
+  --text-label-sm: 0.6875rem;
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-family: var(--font-sans);
-  color: var(--ink);
+  /* --- Line Heights --- */
+  --leading-tight: 1.08;
+  --leading-snug: 1.2;
+  --leading-normal: 1.42;
+  --leading-relaxed: 1.58;
+
+  /* --- Letter Spacing --- */
+  --tracking-tightest: -0.035em;
+  --tracking-tight: -0.02em;
+  --tracking-normal: -0.005em;
+  --tracking-wide: 0.02em;
+  --tracking-wider: 0.06em;
+
+  /* --- Font Weights --- */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+
+  /* --- Spacing Scale (4px base grid) --- */
+  --space-0: 0;
+  --space-1: 0.25rem;   /* 4px */
+  --space-2: 0.5rem;    /* 8px */
+  --space-3: 0.75rem;   /* 12px */
+  --space-4: 1rem;      /* 16px */
+  --space-5: 1.25rem;   /* 20px */
+  --space-6: 1.5rem;    /* 24px */
+  --space-7: 1.75rem;   /* 28px */
+  --space-8: 2rem;      /* 32px */
+  --space-10: 2.5rem;   /* 40px */
+  --space-12: 3rem;     /* 48px */
+
+  /* --- Density Tokens (Comfortable default) --- */
+  --density-pad-card: var(--space-5);
+  --density-pad-row-y: 0.875rem;
+  --density-pad-row-x: var(--space-4);
+  --density-gap-stack: var(--space-4);
+  --density-gap-inline: var(--space-3);
+  --control-height-sm: 2.25rem;  /* 36px visual, expanded hit target */
+  --control-height-md: 2.75rem;  /* 44px minimum comfortable touch target */
+  --control-height-lg: 3.25rem;  /* 52px expressive primary CTA */
+  --touch-target-min: 2.75rem;   /* 44px WCAG/Material minimum */
+
+  /* --- Shape & Corner Radius Scale (Controlled Expressive Geometry) --- */
+  --radius-xs: 0.375rem;   /* 6px — micro badges */
+  --radius-sm: 0.625rem;   /* 10px — inner tags, progress tracks */
+  --radius-md: 0.875rem;   /* 14px — inputs, icon tiles, small cards */
+  --radius-lg: 1.25rem;    /* 20px — standard containers, grouped rows */
+  --radius-xl: 1.625rem;   /* 26px — hero surfaces, bottom sheets */
+  --radius-2xl: 2rem;      /* 32px — flagship expressive card accents */
+  --radius-pill: 9999px;   /* full pill for buttons, chips, dock */
+
+  /* Asymmetric organic corner preset for Safe-to-Spend hero */
+  --radius-hero-expressive: 1.75rem 1.75rem 1.75rem 0.625rem;
+
+  /* --- Motion Tokens (M3 Expressive springs & standard curves) --- */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-emphasized-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-spring-snappy: cubic-bezier(0.34, 1.42, 0.48, 1);
+  --ease-spring-gentle: cubic-bezier(0.22, 1.18, 0.36, 1);
+
+  --duration-instant: 90ms;
+  --duration-fast: 160ms;
+  --duration-normal: 260ms;
+  --duration-slow: 420ms;
+  --duration-expressive: 560ms;
+
+  /* --- Layout Constraints --- */
+  --app-max-width: 30rem;  /* 480px mobile-first column */
+  --dock-height: 4.25rem;  /* 68px floating navigation dock */
+  --dock-scroll-clearance: calc(7rem + env(safe-area-inset-bottom));
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-dock: 30;
+  --z-scrim: 40;
+  --z-sheet: 50;
 }
 
-/* Density scales spacing tokens globally */
-:root[data-density="compact"] { --screen-gap: 12px; --panel-pad: 12px; }
-:root[data-density="comfortable"] { --screen-gap: 20px; --panel-pad: 16px; }
-:root[data-density="spacious"] { --screen-gap: 28px; --panel-pad: 22px; }
-
-/* Shape presets adjust expressive radii (pill = prototype defaults) */
-:root[data-shape="rounded"] {
-  --radius-hero: 24px;
-  --radius-avatar: 16px;
-  --radius-xl: 20px;
-}
-:root[data-shape="squircle"] {
-  --radius-hero: 52px 52px 52px 20px;
-  --radius-avatar: 20px;
-  --radius-xl: 32px;
+/* --- Font Pair Overrides (Locally Bundled Only) --- */
+:root[data-font='jakarta-instrument'] {
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* Typography presets (system faces only — fully offline) */
-:root[data-font="rounded"] {
-  --font-sans: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+:root[data-font='instrument-only'] {
+  --font-display: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
-:root[data-font="editorial"] {
-  --font-display: Georgia, "Times New Roman", serif;
+
+:root[data-font='jakarta-only'] {
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* --- Compact Density Mode (future Customization Studio hook) --- */
+:root[data-density='compact'] {
+  --density-pad-card: var(--space-4);
+  --density-pad-row-y: 0.625rem;
+  --density-pad-row-x: var(--space-3);
+  --density-gap-stack: var(--space-3);
+  --density-gap-inline: var(--space-2);
+  --control-height-md: 2.5rem;
+  --control-height-lg: 2.875rem;
+}
+
+/* --- Spacious Density Mode (future Customization Studio hook) --- */
+:root[data-density='spacious'] {
+  --density-pad-card: var(--space-6);
+  --density-pad-row-y: 1.0625rem;
+  --density-pad-row-x: var(--space-5);
+  --density-gap-stack: var(--space-5);
+  --density-gap-inline: var(--space-4);
+  --control-height-md: 3rem;
+  --control-height-lg: 3.5rem;
+}
+
+/* --- Reduced Motion Override (Manual toggle OR OS preference) --- */
+:root[data-motion='reduced'] {
+  --duration-instant: 0.01ms;
+  --duration-fast: 0.01ms;
+  --duration-normal: 0.01ms;
+  --duration-slow: 0.01ms;
+  --duration-expressive: 0.01ms;
+  --ease-spring-snappy: linear;
+  --ease-spring-gentle: linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 0.01ms;
+    --duration-fast: 0.01ms;
+    --duration-normal: 0.01ms;
+    --duration-slow: 0.01ms;
+    --duration-expressive: 0.01ms;
+    --ease-spring-snappy: linear;
+    --ease-spring-gentle: linear;
+  }
 }

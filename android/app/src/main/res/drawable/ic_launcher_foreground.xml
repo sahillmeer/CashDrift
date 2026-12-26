@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Approved CashDrift Emblem — Concept C ("Crested Reserve")
+  Adaptive Launcher Icon Foreground (108dp viewport, centered inside 66dp safe zone).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:translateX="22.64"
+        android:translateY="20.66"
+        android:scaleX="0.98"
+        android:scaleY="0.98">
+
+        <!-- Back banknote layer (indigo) tilted -11° around (32, 32) -->
+        <group
+            android:pivotX="32"
+            android:pivotY="32"
+            android:rotation="-11">
+            <path android:pathData="M13.5,15 L48.5,15 A5.5,5.5 0 0 1 54,20.5 L54,37.5 A5.5,5.5 0 0 1 48.5,43 L13.5,43 A5.5,5.5 0 0 1 8,37.5 L8,20.5 A5.5,5.5 0 0 1 13.5,15 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:type="linear"
+                        android:startX="8"
+                        android:startY="12"
+                        android:endX="54"
+                        android:endY="44">
+                        <item android:offset="0.0" android:color="#FF6B65E3" />
+                        <item android:offset="1.0" android:color="#FF322D8A" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:pathData="M14.7,18.5 L47.3,18.5 A3.2,3.2 0 0 1 50.5,21.7 L50.5,36.3 A3.2,3.2 0 0 1 47.3,39.5 L14.7,39.5 A3.2,3.2 0 0 1 11.5,36.3 L11.5,21.7 A3.2,3.2 0 0 1 14.7,18.5 Z"
+                android:strokeColor="#47E9E4F6"
+                android:strokeWidth="0.9"
+                android:fillColor="#00000000" />
+        </group>
+
+        <!-- Front banknote layer (satin teal) tilted +4° around (33, 35) -->
+        <group
+            android:pivotX="33"
+            android:pivotY="35"
+            android:rotation="4">
+            <path
+                android:pathData="M14.5,21 L50.5,21 A5.5,5.5 0 0 1 56,26.5 L56,44.5 A5.5,5.5 0 0 1 50.5,50 L14.5,50 A5.5,5.5 0 0 1 9,44.5 L9,26.5 A5.5,5.5 0 0 1 14.5,21 Z"
+                android:strokeColor="#598AE6EC"
+                android:strokeWidth="0.9">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:type="linear"
+                        android:startX="10"
+                        android:startY="20"
+                        android:endX="56"
+                        android:endY="52">
+                        <item android:offset="0.0" android:color="#FF1496A1" />
+                        <item android:offset="1.0" android:color="#FF09565E" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:pathData="M15.7,24.5 L49.3,24.5 A3.2,3.2 0 0 1 52.5,27.7 L52.5,43.3 A3.2,3.2 0 0 1 49.3,46.5 L15.7,46.5 A3.2,3.2 0 0 1 12.5,43.3 L12.5,27.7 A3.2,3.2 0 0 1 15.7,24.5 Z"
+                android:strokeColor="#52D5F4F6"
+                android:strokeWidth="0.85"
+                android:fillColor="#00000000" />
+            <!-- Engraved corner security ticks -->
+            <path
+                android:pathData="M16,28.5 L19.5,28.5 M16,28.5 L16,32 M49,42.5 L45.5,42.5 M49,42.5 L49,39"
+                android:strokeColor="#8CE9FCFD"
+                android:strokeWidth="1.0"
+                android:strokeLineCap="round" />
+        </group>
+
+        <!-- Embossed circular metallic coin seal centered at (32.5, 35.5) -->
+        <path android:pathData="M32.5,25.5 A10,10 0 1 1 32.49,25.5 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="22"
+                    android:startY="24"
+                    android:endX="44"
+                    android:endY="46">
+                    <item android:offset="0.0" android:color="#FFF5F3FF" />
+                    <item android:offset="0.52" android:color="#FFC9C3F7" />
+                    <item android:offset="1.0" android:color="#FF7ADCE2" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M32.5,27.7 A7.8,7.8 0 1 1 32.49,27.7 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="32"
+                    android:centerY="32"
+                    android:gradientRadius="10">
+                    <item android:offset="0.0" android:color="#FF3A349A" />
+                    <item android:offset="1.0" android:color="#FF181943" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Engraved balance bars & rising teal dot -->
+        <path
+            android:pathData="M28.3,33.4 L36.7,33.4 M28.3,37.3 L34.2,37.3"
+            android:strokeColor="#FFF2EFFA"
+            android:strokeWidth="2.1"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M36.2,36.15 A1.15,1.15 0 1 1 36.19,36.15 Z"
+            android:fillColor="#FF6EE0E7" />
+    </group>
+</vector>

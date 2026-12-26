@@ -1,0 +1,115 @@
+.cd-sheet-root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.cd-sheet__scrim {
+  position: absolute;
+  inset: 0;
+  background-color: var(--scrim);
+  animation: cd-fade-in var(--duration-normal) var(--ease-standard);
+}
+
+.cd-sheet__panel {
+  position: relative;
+  width: 100%;
+  max-width: var(--app-max-width);
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background-color: var(--surface-lowest);
+  border-top: 1px solid var(--outline-subtle);
+  box-shadow: var(--shadow-3);
+  padding: var(--space-2) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));
+  animation: cd-sheet-rise var(--duration-slow) var(--ease-emphasized-decel);
+}
+
+.cd-sheet__panel:focus {
+  outline: none;
+}
+
+.cd-sheet__handle {
+  width: 2.5rem;
+  height: 0.25rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-highest);
+  margin: 0.25rem auto var(--space-4);
+  flex-shrink: 0;
+}
+
+.cd-sheet__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  flex-shrink: 0;
+}
+
+.cd-sheet__header-left {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.cd-sheet__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.cd-sheet__title {
+  font-size: var(--text-headline-md);
+  font-weight: var(--weight-bold);
+  color: var(--ink-primary);
+}
+
+.cd-sheet__subtitle {
+  font-size: var(--text-body-sm);
+  color: var(--ink-muted);
+}
+
+.cd-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cd-sheet__footer {
+  padding-top: var(--space-4);
+  display: flex;
+  gap: var(--space-3);
+  flex-shrink: 0;
+}
+
+@keyframes cd-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cd-sheet-rise {
+  from {
+    opacity: 0.6;
+    transform: translateY(2.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

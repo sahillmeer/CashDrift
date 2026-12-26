@@ -1,16 +1,54 @@
 apply plugin: 'com.android.application'
-// Required for the in-app BackupSaverPlugin (Kotlin) — see MainActivity.
-apply plugin: 'kotlin-android'
+
+// Load optional local release signing credentials from android/keystore.properties (git-ignored).
+// Debug builds work without this file; release builds fail fast and never fall back to debug signing.
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+def hasKeystoreProperties = keystorePropertiesFile.exists()
+if (hasKeystoreProperties) {
+    keystorePropertiesFile.withInputStream { stream ->
+        keystoreProperties.load(stream)
+    }
+}
+
+def releaseSigningMissingReason = null
+def resolvedReleaseStoreFile = null
+if (!hasKeystoreProperties) {
+    releaseSigningMissingReason =
+        "Missing ${keystorePropertiesFile.name}. Copy android/keystore.properties.example to android/keystore.properties and configure your permanent release keystore. Release builds never fall back to debug signing."
+} else {
+    def requiredKeys = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword']
+    def missingKeys = requiredKeys.findAll { key ->
+        def val = keystoreProperties.getProperty(key)?.trim()
+        !val || val.startsWith('REPLACE_WITH_')
+    }
+    if (!missingKeys.isEmpty()) {
+        releaseSigningMissingReason =
+            "Incomplete release signing config in android/keystore.properties: set valid non-placeholder values for ${missingKeys.join(', ')}."
+    } else {
+        def rawStoreFile = keystoreProperties.getProperty('storeFile').trim()
+        def candidate = new File(rawStoreFile)
+        resolvedReleaseStoreFile = candidate.isAbsolute() ? candidate : rootProject.file(rawStoreFile)
+        if (!resolvedReleaseStoreFile.isFile()) {
+            releaseSigningMissingReason =
+                "Release keystore file not found at configured storeFile path (${resolvedReleaseStoreFile.name}). Check android/keystore.properties."
+        }
+    }
+}
 
 android {
-    namespace = "com.cashdrift.app"
+    namespace = "app.cashdrift.finance"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.cashdrift.app"
+        applicationId "app.cashdrift.finance"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 6
+        versionName "0.1.5"
+        ndk {
+            // Keep bundled offline ML Kit OCR lean (omit unused x86/x86_64 emulator ABIs)
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,18 +56,40 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (releaseSigningMissingReason == null) {
+                storeFile resolvedReleaseStoreFile
+                storePassword keystoreProperties.getProperty('storePassword').trim()
+                keyAlias keystoreProperties.getProperty('keyAlias').trim()
+                keyPassword keystoreProperties.getProperty('keyPassword').trim()
+                enableV1Signing false
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
     buildTypes {
         release {
+            // Never silently fall back to the debug signing key for release builds.
+            if (releaseSigningMissingReason == null) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
 }
 
-// Pin the Kotlin toolchain to Java 21, matching compileOptions in
-// capacitor.build.gradle, so JVM targets cannot drift apart.
-kotlin {
-    jvmToolchain(21)
+gradle.taskGraph.whenReady { taskGraph ->
+    def releaseTaskRequested = taskGraph.allTasks.any { task ->
+        task.project == project && (
+            task.name ==~ /(?i)(assemble|bundle|package|install|sign|validateSigning).*Release.*/
+        )
+    }
+    if (releaseTaskRequested && releaseSigningMissingReason != null) {
+        throw new GradleException("CashDrift release signing error: ${releaseSigningMissingReason}")
+    }
 }
 
 repositories {
@@ -43,6 +103,8 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    // Bundled offline Latin OCR model (no Play Services or remote model download)
+    implementation "com.google.mlkit:text-recognition:16.0.1"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

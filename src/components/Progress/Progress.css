@@ -1,0 +1,108 @@
+.cd-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  width: 100%;
+}
+
+.cd-progress__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cd-progress__label {
+  font-size: var(--text-body-sm);
+  font-weight: var(--weight-medium);
+  color: var(--ink-secondary);
+}
+
+.cd-progress__pct {
+  font-family: var(--font-display);
+  font-size: var(--text-label-md);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-primary);
+}
+
+.cd-progress__track {
+  position: relative;
+  width: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-high);
+  overflow: hidden;
+}
+
+.cd-progress__track--sm {
+  height: 0.375rem;
+}
+
+.cd-progress__track--md {
+  height: 0.625rem;
+}
+
+.cd-progress__fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width var(--duration-slow) var(--ease-emphasized-decel);
+}
+
+.cd-progress__fill--calm {
+  background: var(--gradient-progress-calm);
+}
+
+.cd-progress__fill--secondary {
+  background-color: var(--secondary);
+}
+
+.cd-progress__fill--warm {
+  background: var(--gradient-progress-warm);
+}
+
+/* Circular Progress */
+.cd-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cd-ring__track {
+  stroke: var(--surface-high);
+}
+
+.cd-ring__fill {
+  transition: stroke-dashoffset var(--duration-expressive) var(--ease-emphasized-decel);
+}
+
+.cd-ring--primary .cd-ring__fill {
+  stroke: var(--primary);
+}
+
+.cd-ring--secondary .cd-ring__fill {
+  stroke: var(--secondary);
+}
+
+.cd-ring--warm .cd-ring__fill {
+  stroke: var(--tertiary);
+}
+
+.cd-ring--hero .cd-ring__track {
+  stroke: var(--hero-chip-border);
+}
+
+.cd-ring--hero .cd-ring__fill {
+  stroke: var(--hero-ink);
+}
+
+.cd-ring__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}

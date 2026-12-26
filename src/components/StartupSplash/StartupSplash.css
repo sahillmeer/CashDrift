@@ -1,0 +1,45 @@
+.cd-startup-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-canvas);
+}
+
+:root[data-theme='amoled'] .cd-startup-splash {
+  background-color: #000000;
+}
+
+.cd-startup-splash__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 var(--space-5);
+  text-align: center;
+}
+
+.cd-startup-splash__text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.cd-startup-splash__name {
+  font-family: var(--font-display, system-ui, -apple-system, sans-serif);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--ink-primary);
+}
+
+.cd-startup-splash__tag {
+  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  color: var(--ink-muted);
+}

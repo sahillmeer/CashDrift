@@ -1,0 +1,249 @@
+/* ==========================================================================
+   CashDrift — Lagoon Palette Theme
+   Starting anchors: Lavender #E9E4F6 · Indigo #5A54D1 · Teal #0E7C86 · Amber #B85C1E
+   Light and Dark modes are authored independently for calm, accessible contrast.
+   ========================================================================== */
+
+:root,
+:root[data-palette='lagoon'][data-theme='light'] {
+  color-scheme: light;
+
+  /* --- Canvas & Tonal Surfaces --- */
+  --bg-canvas: #F5F3FA;
+  --surface-lowest: #FFFFFF;
+  --surface-low: #F0EDF7;
+  --surface-container: #E9E4F6;
+  --surface-high: #DFD8EF;
+  --surface-highest: #D4CAE7;
+  --surface-glass: rgba(255, 255, 255, 0.88);
+  --edge-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  /* --- Foreground / Ink --- */
+  --ink-primary: #1B1830;
+  --ink-secondary: #4D4866;
+  --ink-muted: #66607E;
+  --ink-inverse: #F7F5FC;
+  --ink-disabled: rgba(27, 24, 48, 0.38);
+
+  /* --- Brand Primary (Indigo) --- */
+  --primary: #5A54D1;
+  --primary-hover: #4C46BC;
+  --primary-pressed: #403AA6;
+  --on-primary: #FFFFFF;
+  --primary-container: #E4E2FA;
+  --on-primary-container: #1E196E;
+
+  /* --- Brand Secondary (Teal) --- */
+  --secondary: #0E7C86;
+  --secondary-hover: #0B6972;
+  --secondary-pressed: #08565D;
+  --on-secondary: #FFFFFF;
+  --secondary-container: #D3EDF0;
+  --on-secondary-container: #06393E;
+
+  /* --- Brand Tertiary (Amber) --- */
+  --tertiary: #B85C1E;
+  --tertiary-hover: #9E4E18;
+  --tertiary-pressed: #864112;
+  --on-tertiary: #FFFFFF;
+  --tertiary-container: #FAE8DC;
+  --on-tertiary-container: #4E2305;
+
+  /* --- Semantic Value Score (always paired with icon + text) --- */
+  --score-worth: #0E7C86;
+  --score-worth-on: #FFFFFF;
+  --score-worth-bg: #D5F0EC;
+  --score-worth-ink: #063935;
+  --score-worth-border: rgba(14, 124, 134, 0.38);
+  --score-worth-glow: rgba(14, 124, 134, 0.18);
+
+  --score-neutral: #585470;
+  --score-neutral-on: #FFFFFF;
+  --score-neutral-bg: #E7E3F2;
+  --score-neutral-ink: #242038;
+  --score-neutral-border: rgba(88, 84, 112, 0.34);
+  --score-neutral-glow: rgba(88, 84, 112, 0.14);
+
+  --score-regret: #B85C1E;
+  --score-regret-on: #FFFFFF;
+  --score-regret-bg: #FBE4D4;
+  --score-regret-ink: #532205;
+  --score-regret-border: rgba(184, 92, 30, 0.40);
+  --score-regret-glow: rgba(184, 92, 30, 0.18);
+
+  /* --- Semantic Status --- */
+  --status-positive: #0D7A66;
+  --status-positive-bg: #D5F1E9;
+  --status-warning: #B85C1E;
+  --status-warning-bg: #FAE8DC;
+  --status-danger: #B93545;
+  --status-danger-bg: #FBE4E7;
+
+  /* --- Outlines & Borders --- */
+  --outline: #807A99;
+  --outline-variant: rgba(27, 24, 48, 0.13);
+  --outline-subtle: rgba(27, 24, 48, 0.08);
+  --focus-ring: #5A54D1;
+
+  /* --- Interactive States --- */
+  --state-hover: rgba(90, 84, 209, 0.07);
+  --state-pressed: rgba(90, 84, 209, 0.13);
+  --state-disabled-bg: rgba(27, 24, 48, 0.08);
+  --scrim: rgba(19, 16, 36, 0.42);
+
+  /* --- Elevation (Restrained, tonal-first depth) --- */
+  --shadow-0: none;
+  --shadow-1: 0 1px 2px rgba(27, 24, 48, 0.05), 0 3px 10px rgba(27, 24, 48, 0.04);
+  --shadow-2: 0 4px 14px rgba(27, 24, 48, 0.08), 0 1px 3px rgba(27, 24, 48, 0.05);
+  --shadow-3: 0 12px 32px rgba(27, 24, 48, 0.13), 0 4px 10px rgba(27, 24, 48, 0.06);
+  --shadow-hero: 0 14px 34px rgba(62, 56, 152, 0.22), 0 3px 10px rgba(14, 124, 134, 0.12);
+
+  /* --- Signature Hero Surface (Grounded Lagoon, restrained tone) --- */
+  --gradient-hero: linear-gradient(155deg, #3D389B 0%, #4E48B9 48%, #0E707A 100%);
+  --gradient-hero-highlight: radial-gradient(
+    ellipse 70% 55% at 88% 8%,
+    rgba(233, 228, 246, 0.22) 0%,
+    rgba(233, 228, 246, 0) 65%
+  );
+  --gradient-progress-calm: linear-gradient(90deg, #5A54D1 0%, #0E7C86 100%);
+  --gradient-progress-warm: linear-gradient(90deg, #B85C1E 0%, #D98245 100%);
+  --gradient-surface-lavender: linear-gradient(180deg, #F0EDF7 0%, #E9E4F6 100%);
+
+  --hero-ink: #FFFFFF;
+  --hero-ink-muted: rgba(255, 255, 255, 0.78);
+  --hero-chip-bg: rgba(255, 255, 255, 0.14);
+  --hero-chip-border: rgba(255, 255, 255, 0.22);
+  --hero-divider: rgba(255, 255, 255, 0.18);
+  --hero-tray-bg: rgba(16, 15, 42, 0.22);
+  --hero-tray-border: rgba(255, 255, 255, 0.16);
+  --hero-rail-bg: rgba(255, 255, 255, 0.14);
+  --hero-rail-fixed: rgba(233, 228, 246, 0.36);
+  --hero-rail-spent: rgba(255, 255, 255, 0.56);
+  --hero-rail-left: #FFFFFF;
+  --hero-accent-pill: #D5F0EC;
+  --hero-accent-pill-ink: #06393E;
+}
+
+/* ==========================================================================
+   Lagoon Dark — Independently crafted twilight tonal hierarchy
+   Every tier steps cleanly UP from the canvas so resting cards never sink
+   into black wells; hairline specular edges give restrained architectural depth.
+   ========================================================================== */
+:root[data-palette='lagoon'][data-theme='dark'] {
+  color-scheme: dark;
+
+  /* --- Canvas & Tonal Surfaces (intentional upward luminance ladder) --- */
+  --bg-canvas: #0D0C14;
+  --surface-lowest: #151421;      /* Primary resting cards */
+  --surface-low: #1B192A;         /* Nested / secondary planes */
+  --surface-container: #222035;   /* Lagoon twilight containers */
+  --surface-high: #2B2842;        /* Active / hovered tonal fills */
+  --surface-highest: #353151;     /* Pressed wells / indicators */
+  --surface-glass: rgba(25, 23, 39, 0.88);
+  --edge-highlight: inset 0 1px 0 rgba(242, 239, 250, 0.065);
+
+  /* --- Foreground / Ink --- */
+  --ink-primary: #F2EFFA;
+  --ink-secondary: #C1BBCF;
+  --ink-muted: #938CAC;
+  --ink-inverse: #1B1830;
+  --ink-disabled: rgba(242, 239, 250, 0.36);
+
+  /* --- Brand Primary (Luminous Soft Indigo) --- */
+  --primary: #ACA7F9;
+  --primary-hover: #BCB8FC;
+  --primary-pressed: #9690F4;
+  --on-primary: #19145F;
+  --primary-container: #302B74;
+  --on-primary-container: #E9E7FC;
+
+  /* --- Brand Secondary (Luminous Lagoon Teal) --- */
+  --secondary: #62CED7;
+  --secondary-hover: #7ED8E0;
+  --secondary-pressed: #48BCC6;
+  --on-secondary: #00353A;
+  --secondary-container: #0E4B52;
+  --on-secondary-container: #C8F1F5;
+
+  /* --- Brand Tertiary (Soft Warm Amber) --- */
+  --tertiary: #F2A774;
+  --tertiary-hover: #F6BA90;
+  --tertiary-pressed: #E5925A;
+  --on-tertiary: #4A2004;
+  --tertiary-container: #63300E;
+  --on-tertiary-container: #FDE5D4;
+
+  /* --- Semantic Value Score --- */
+  --score-worth: #64D2C6;
+  --score-worth-on: #053330;
+  --score-worth-bg: #123D3A;
+  --score-worth-ink: #CEF5F0;
+  --score-worth-border: rgba(100, 210, 198, 0.48);
+  --score-worth-glow: rgba(100, 210, 198, 0.16);
+
+  --score-neutral: #C4BFD8;
+  --score-neutral-on: #1F1C33;
+  --score-neutral-bg: #2B2840;
+  --score-neutral-ink: #EFECF9;
+  --score-neutral-border: rgba(196, 191, 216, 0.42);
+  --score-neutral-glow: rgba(196, 191, 216, 0.12);
+
+  --score-regret: #F2A774;
+  --score-regret-on: #431B04;
+  --score-regret-bg: #4C250C;
+  --score-regret-ink: #FDE7D7;
+  --score-regret-border: rgba(242, 167, 116, 0.48);
+  --score-regret-glow: rgba(242, 167, 116, 0.16);
+
+  /* --- Semantic Status --- */
+  --status-positive: #62D2B8;
+  --status-positive-bg: #0F3E36;
+  --status-warning: #F2A774;
+  --status-warning-bg: #4C250C;
+  --status-danger: #F28C98;
+  --status-danger-bg: #541D26;
+
+  /* --- Outlines & Borders --- */
+  --outline: #6E688A;
+  --outline-variant: rgba(242, 239, 250, 0.13);
+  --outline-subtle: rgba(242, 239, 250, 0.08);
+  --focus-ring: #ACA7F9;
+
+  /* --- Interactive States --- */
+  --state-hover: rgba(172, 167, 249, 0.10);
+  --state-pressed: rgba(172, 167, 249, 0.18);
+  --state-disabled-bg: rgba(242, 239, 250, 0.08);
+  --scrim: rgba(5, 4, 10, 0.72);
+
+  /* --- Elevation (Subtle shadows + tonal lift + inner catchlight) --- */
+  --shadow-0: var(--edge-highlight);
+  --shadow-1: var(--edge-highlight), 0 2px 6px rgba(0, 0, 0, 0.34);
+  --shadow-2: var(--edge-highlight), 0 8px 20px rgba(0, 0, 0, 0.44);
+  --shadow-3: var(--edge-highlight), 0 18px 42px rgba(0, 0, 0, 0.56);
+  --shadow-hero: inset 0 1px 0 rgba(242, 239, 250, 0.16), 0 16px 38px rgba(0, 0, 0, 0.50);
+
+  /* --- Signature Hero Surface (Deep velvety twilight Lagoon) --- */
+  --gradient-hero: linear-gradient(156deg, #252259 0%, #312C76 48%, #0E4E56 100%);
+  --gradient-hero-highlight: radial-gradient(
+    ellipse 68% 55% at 88% 8%,
+    rgba(98, 206, 215, 0.18) 0%,
+    rgba(98, 206, 215, 0) 65%
+  );
+  --gradient-progress-calm: linear-gradient(90deg, #ACA7F9 0%, #62CED7 100%);
+  --gradient-progress-warm: linear-gradient(90deg, #E5925A 0%, #F2A774 100%);
+  --gradient-surface-lavender: linear-gradient(180deg, #222035 0%, #1B192A 100%);
+
+  --hero-ink: #F7F5FD;
+  --hero-ink-muted: rgba(247, 245, 253, 0.72);
+  --hero-chip-bg: rgba(247, 245, 253, 0.10);
+  --hero-chip-border: rgba(247, 245, 253, 0.16);
+  --hero-divider: rgba(247, 245, 253, 0.14);
+  --hero-tray-bg: rgba(11, 10, 20, 0.34);
+  --hero-tray-border: rgba(247, 245, 253, 0.12);
+  --hero-rail-bg: rgba(247, 245, 253, 0.10);
+  --hero-rail-fixed: rgba(172, 167, 249, 0.34);
+  --hero-rail-spent: rgba(247, 245, 253, 0.38);
+  --hero-rail-left: #62CED7;
+  --hero-accent-pill: rgba(98, 206, 215, 0.18);
+  --hero-accent-pill-ink: #9DE8EE;
+}

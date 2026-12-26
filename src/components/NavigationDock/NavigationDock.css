@@ -1,0 +1,192 @@
+.cd-dock {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  max-width: var(--app-max-width);
+}
+
+.cd-dock--floating {
+  position: fixed;
+  left: 50%;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: var(--z-dock);
+  padding: 0 0.75rem;
+}
+
+.cd-dock--inline {
+  position: relative;
+}
+
+.cd-dock__pill {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.125rem;
+  min-height: 4rem;
+  padding: 0.3125rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--outline-variant);
+  box-shadow: var(--shadow-2);
+}
+
+.cd-dock__item {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 3.125rem;
+  padding: 0.1875rem 0.125rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  border-radius: var(--radius-pill);
+  color: var(--ink-muted);
+  font-family: var(--font-display);
+  font-size: 0.65rem;
+  font-weight: var(--weight-medium);
+  touch-action: manipulation;
+  transition: background-color var(--duration-normal) var(--ease-emphasized),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-spring-snappy);
+}
+
+.cd-dock__item:hover:not(.is-active) {
+  color: var(--ink-primary);
+  background-color: var(--state-hover);
+}
+
+.cd-dock__item:active {
+  transform: scale(0.92);
+}
+
+.cd-dock__item.is-active {
+  background-color: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: var(--weight-bold);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.cd-dock__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--duration-normal) var(--ease-spring-snappy);
+}
+
+.cd-dock__item.is-active .cd-dock__icon {
+  transform: translateY(-1px);
+}
+
+.cd-dock__icon svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  stroke-width: 2;
+}
+
+.cd-dock__item.is-active .cd-dock__icon svg {
+  stroke-width: 2.3;
+}
+
+.cd-dock__label {
+  line-height: 1.05;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cd-dock__dot {
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--primary);
+  opacity: 0;
+  transform: scale(0);
+  transition: opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-spring-snappy);
+}
+
+.cd-dock__item.is-active .cd-dock__dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Signature detached Quick Add anchor — echoes hero asymmetric geometry */
+.cd-dock__fab {
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 1.375rem 1.375rem 1.375rem 0.625rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background-color: var(--primary);
+  color: var(--on-primary);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: var(--shadow-hero);
+  touch-action: manipulation;
+  transition: transform var(--duration-normal) var(--ease-spring-snappy),
+    background-color var(--duration-fast) var(--ease-standard),
+    border-radius var(--duration-normal) var(--ease-spring-snappy);
+}
+
+.cd-dock__fab:hover {
+  background-color: var(--primary-hover);
+}
+
+.cd-dock__fab:active {
+  transform: scale(0.92);
+  border-radius: var(--radius-pill);
+}
+
+.cd-dock__fab.is-open {
+  background-color: var(--surface-highest);
+  color: var(--ink-primary);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-2);
+}
+
+.cd-dock__fab svg {
+  width: 1.55rem;
+  height: 1.55rem;
+  stroke-width: 2.4;
+  transition: transform var(--duration-normal) var(--ease-spring-snappy);
+}
+
+.cd-dock__fab.is-open svg {
+  transform: rotate(45deg);
+}
+
+/* Tighten cleanly for narrow Android phones (<= 360px) */
+@media (max-width: 360px) {
+  .cd-dock {
+    gap: 0.4375rem;
+  }
+
+  .cd-dock--floating {
+    padding: 0 0.5rem;
+  }
+
+  .cd-dock__pill {
+    padding: 0.25rem;
+    min-height: 3.75rem;
+  }
+
+  .cd-dock__item {
+    font-size: 0.6rem;
+    min-height: 2.95rem;
+  }
+
+  .cd-dock__fab {
+    width: 3.375rem;
+    height: 3.375rem;
+  }
+}
